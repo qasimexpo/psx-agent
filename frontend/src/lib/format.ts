@@ -70,6 +70,23 @@ const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-PK", {
   timeZone: "Asia/Karachi",
 });
 
+const DATE_TIME_FMT = new Intl.DateTimeFormat("en-PK", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Karachi",
+});
+
+/** "8 Dec 2026, 7:29 am PKT": an instant, shown in Pakistan time. */
+export function dateTimePkt(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return String(value);
+  return `${DATE_TIME_FMT.format(date)} PKT`;
+}
+
 export function longDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;

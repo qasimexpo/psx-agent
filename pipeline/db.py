@@ -459,6 +459,24 @@ class PriceAlert(Base):
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PageViewDaily(Base):
+    """First-party page view counts: one row per Pakistan calendar day and path.
+
+    The site's /api/pv route increments these; the pipeline only creates the
+    table. Nothing that identifies a visitor is stored: no cookie, IP address
+    or user agent, only the path and two counters. `visits` counts views that
+    arrived from outside the site, which approximates the start of a visit
+    without having to recognise the visitor.
+    """
+
+    __tablename__ = "page_views_daily"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    path: Mapped[str] = mapped_column(String(200), primary_key=True)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    visits: Mapped[int] = mapped_column(Integer, default=0)
+
+
 # --------------------------------------------------------------------------
 # engine
 # --------------------------------------------------------------------------

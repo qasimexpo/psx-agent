@@ -1,7 +1,32 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { ADMIN_REALM, isAdminAuthorised, isAdminConfigured } from "@/lib/adminAuth";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isAuthConfigured } from "@/lib/auth/config";
+
+/**
+ * The internal /admin pages: 404 while no password is configured, a Basic auth
+ * challenge without the right password. Never cached or indexed. The pages
+ * check the password again themselves.
+ */
+function adminGate(request: NextRequest): NextResponse {
+  const privateHeaders = {
+    "Cache-Control": "private, no-store",
+    "X-Robots-Tag": "noindex, nofollow",
+  };
+  if (!isAdminConfigured()) {
+    return new NextResponse("Not found", { status: 404, headers: privateHeaders });
+  }
+  if (!isAdminAuthorised(request.headers.get("authorization"))) {
+    return new NextResponse("Authentication required", {
+      status: 401,
+      headers: { ...privateHeaders, "WWW-Authenticate": ADMIN_REALM },
+    });
+  }
+  const response = NextResponse.next();
+  Object.entries(privateHeaders).forEach(([key, value]) => response.headers.set(key, value));
+  return response;
+}
 
 /**
  * Keeps a signed-in session alive on the account pages.
@@ -13,6 +38,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isAuthConfigured } from "@/lib/
  * nothing for accounts existing.
  */
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/admin")) return adminGate(request);
   if (!isAuthConfigured()) return NextResponse.next();
 
   let response = NextResponse.next({ request });
@@ -36,5 +62,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/portfolio/:path*", "/account/:path*", "/login"],
+  matcher: ["/portfolio/:path*", "/account/:path*", "/login", "/admin/:path*"],
 };

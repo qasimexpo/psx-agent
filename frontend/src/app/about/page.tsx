@@ -1,21 +1,65 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Disclaimer, SectionHeading } from "@/components/ui/Primitives";
+import { filled, repoUrl, visibleTeam } from "@/config/project";
 import { FAQ_ITEMS, faqSchema } from "@/lib/faq";
+import { ogImages } from "@/lib/og";
 import { CONTACT_EMAIL, EDITOR, SITE_NAME, SITE_URL } from "@/lib/site";
 
 /**
  * The trust anchor page. Everything here has to be literally true, because the
- * halal claim is the reason anyone stays on the site.
+ * Shariah claim is the reason anyone stays on the site. People and facts that
+ * are not known yet come from src/config/project.ts and stay hidden until they
+ * are filled in there.
  */
+const TITLE = "About us and how the Shariah screening works";
+const DESCRIPTION =
+  "SmartSarmaya is free, Shariah-aware, educational research for the Pakistan Stock Exchange. Who builds it, how it is built, and how the screening uses the PSX KMI All Shares Islamic Index.";
+
 export const metadata: Metadata = {
-  title: "About us and how the Shariah screening works",
-  description:
-    "SmartSarmaya is free AI stock research for the Pakistan Stock Exchange. Learn how our Shariah screening uses the PSX KMI All Shares Islamic Index and real data.",
+  title: TITLE,
+  description: DESCRIPTION,
   alternates: { canonical: "/about" },
+  openGraph: {
+    title: `${TITLE} | ${SITE_NAME}`,
+    description: DESCRIPTION,
+    url: `${SITE_URL}/about`,
+    images: ogImages({ type: "page", page: "about" }),
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${TITLE} | ${SITE_NAME}`,
+    description: DESCRIPTION,
+    images: ogImages({ type: "page", page: "about" }).map((image) => image.url),
+  },
 };
 
+const LINK = "font-semibold text-emerald-600 underline-offset-2 hover:underline";
+
+function Card({
+  id,
+  title,
+  children,
+}: {
+  id?: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className="card mt-5 scroll-mt-20 p-5 sm:p-6">
+      <h2 className="text-base font-bold text-navy-900">{title}</h2>
+      <div className="mt-3 space-y-4 text-sm leading-relaxed text-slate-700">{children}</div>
+    </section>
+  );
+}
+
 export default function AboutPage() {
+  const team = visibleTeam();
+  const repo = repoUrl();
+  const founderBio = EDITOR.bio;
+  const linkedin = filled(EDITOR.sameAs[0]);
+
   return (
     <div className="px-4 py-12 sm:px-6">
       <script
@@ -27,165 +71,196 @@ export default function AboutPage() {
           as="h1"
           eyebrow="About"
           title={`What ${SITE_NAME} is`}
-          description="A free research site for people who invest on the Pakistan Stock Exchange and want to keep their holdings Shariah compliant without paying for a broker research subscription."
+          description="Free, Shariah-aware, educational research for people who invest on the Pakistan Stock Exchange."
         />
 
         <div className="card p-5 sm:p-6">
-          <p className="text-sm leading-relaxed text-slate-700">
-            SmartSarmaya reads the Pakistan Stock Exchange data that is already public, computes
-            the technical numbers that most retail investors never get time to calculate, and uses
-            an AI model to explain what those numbers say in plain language. You can audit a
-            portfolio, look up any listed company, and read the Shariah-compliant picks we publish each day.
-            There is no account, no login and no fee.
+          <h2 className="text-base font-bold text-navy-900">Mission</h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-700">
+            To give every retail investor on the PSX the kind of research that usually sits behind
+            a broker subscription, for free: what a company&apos;s numbers say, whether it passes
+            the exchange&apos;s Shariah screen, and an honest public record of how our own ideas
+            have done. It is built to teach and to inform, not to tell anyone what to buy.
           </p>
           <p className="mt-4 text-sm leading-relaxed text-slate-700">
-            The site exists because the alternative for most Pakistani retail investors is a
-            WhatsApp group. Tips arrive with no price attached, no reasoning, and no record of
-            whether the last ten calls worked. Every pick we publish is written down with the price
-            at the time and marked to market from then on, winners and losers together, on the{" "}
-            <Link
-              href="/track-record"
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
-              track record page
-            </Link>
-            .
+            {SITE_NAME} reads public Pakistan Stock Exchange data, computes the technical numbers
+            that most retail investors never have time to calculate, and uses an AI model to
+            explain them in plain language. You can audit a portfolio, look up any listed company,
+            and read the Shariah-compliant picks published each trading day. Every tool works
+            without an account and without a fee.
           </p>
         </div>
 
-        <div id="editor" className="card mt-5 scroll-mt-20 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">Who is responsible for it</h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">
-            <strong className="font-semibold text-navy-900">{EDITOR.name}</strong>,{" "}
-            {EDITOR.jobTitle.toLowerCase()}. {EDITOR.bio}
+        <Card title="The story so far">
+          <p>
+            {SITE_NAME} started in June 2026 as a personal portfolio spreadsheet, analysed by hand
+            with an AI model. In July it became a script that emailed a daily report, and soon
+            after a public website.
           </p>
+          <p>
+            That first site taught the lesson the project is now built around. When its hosting
+            plan changed, the scheduled jobs stopped without any warning, and the site went on
+            showing old prices for weeks before anyone noticed. It was rebuilt from scratch and
+            went live again on 5 September 2026: the data jobs now run on a schedule with a
+            monitor that fails loudly when anything goes stale, Shariah screening comes from the
+            exchange&apos;s own index, and every pick is written to a public{" "}
+            <Link href="/track-record" className={LINK}>
+              track record
+            </Link>
+            .
+          </p>
+          <p>
+            What has changed since is listed in the{" "}
+            <Link href="/changelog" className={LINK}>
+              changelog
+            </Link>
+            , and the method is set out in full on the{" "}
+            <Link href="/research" className={LINK}>
+              research page
+            </Link>
+            .
+          </p>
+        </Card>
+
+        <section id="editor" className="card mt-5 scroll-mt-20 p-5 sm:p-6">
+          <h2 className="text-base font-bold text-navy-900">Who is responsible for it</h2>
+          <div className="mt-4 flex flex-col gap-1">
+            <p className="text-base font-bold text-navy-900">{EDITOR.name}</p>
+            <p className="text-sm text-slate-600">{EDITOR.jobTitle}</p>
+            {linkedin ? (
+              <a href={linkedin} className={`${LINK} text-sm`} rel="me noopener noreferrer" target="_blank">
+                LinkedIn profile
+              </a>
+            ) : null}
+          </div>
+          {founderBio ? (
+            <p className="mt-3 text-sm leading-relaxed text-slate-700">{founderBio}</p>
+          ) : null}
           <p className="mt-3 text-sm leading-relaxed text-slate-700">
             The briefs, picks and company notes are written by a language model from exchange
-            data, as described below, and published automatically. The editor sets the rules the
-            model works under, decides what the site does and does not claim, and is the person
-            to write to when something on it is wrong:{" "}
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
+            data, as described below, and published automatically. {EDITOR.name} sets the rules
+            the model works under, decides what the site does and does not claim, and is the
+            person to write to when something on it is wrong:{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
               {CONTACT_EMAIL}
             </a>
             .
           </p>
-        </div>
+        </section>
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">Who it is for</h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">
-            Pakistani retail investors, mostly people holding somewhere between a few thousand and
-            a few million rupees of PSX stock in a Roshan Digital or local brokerage account. It is
-            aimed at the investor who wants to understand a company before buying it, who cares
-            whether the stock is Shariah compliant, and who is willing to read a page of reasoning
-            rather than act on a one-line tip.
-          </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-700">
-            It is not built for day traders. The indicators are computed from daily closing prices,
-            so nothing here is fast enough for intraday work.
-          </p>
-        </div>
+        {team.length ? (
+          <section id="team" className="mt-5 scroll-mt-20">
+            <h2 className="text-base font-bold text-navy-900">Team</h2>
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2">
+              {team.map((person) => {
+                const bio = filled(person.bio);
+                return (
+                  <li key={`${person.name}-${person.role}`} className="card p-5">
+                    <p className="text-base font-bold text-navy-900">{person.name}</p>
+                    <p className="text-sm text-slate-600">{person.role}</p>
+                    <p className="text-sm text-slate-600">{person.affiliation}</p>
+                    {bio ? (
+                      <p className="mt-2 text-sm leading-relaxed text-slate-700">{bio}</p>
+                    ) : null}
+                    <a
+                      href={person.profileUrl}
+                      className={`${LINK} mt-2 inline-block text-sm`}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      Profile
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">
-            How the Shariah screening actually works
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">
-            This is the part that matters most, so it is worth being precise about it.
+        <Card id="how-it-is-built" title="How it is built">
+          <ul className="space-y-3">
+            <li>
+              <strong className="text-navy-900">The site.</strong> Next.js, served from the
+              database by server components, so a page view never waits on an AI model or a
+              scraper.
+            </li>
+            <li>
+              <strong className="text-navy-900">Market data.</strong> The PSX Data Portal at
+              dps.psx.com.pk: prices, volumes, index levels, dividends with book closure dates, and
+              the AGM and EOGM calendar. Collected by scheduled Python jobs and stored in Postgres.
+            </li>
+            <li>
+              <strong className="text-navy-900">Headlines.</strong> Google News RSS, used as
+              context for the AI brief and picks.
+            </li>
+            <li>
+              <strong className="text-navy-900">Shariah screening.</strong> Membership of the KMI
+              All Shares Islamic Index published by the Pakistan Stock Exchange, applied before the
+              AI sees any candidate.
+            </li>
+            <li>
+              <strong className="text-navy-900">AI-written explanations.</strong> Open-weight
+              language models served by Groq, with Google Gemini as the fallback. The model ranks
+              and explains; every price, buy zone and target is calculated in code from stored
+              data.
+            </li>
+          </ul>
+          <p>
+            The full method, how picks are scored and what the numbers cannot tell you are on the{" "}
+            <Link href="/research" className={LINK}>
+              research page
+            </Link>
+            .
+            {repo ? (
+              <>
+                {" "}
+                The source code is public on{" "}
+                <a href={repo} className={LINK} rel="noopener noreferrer" target="_blank">
+                  GitHub
+                </a>
+                .
+              </>
+            ) : null}
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-700">
+        </Card>
+
+        <Card title="How the Shariah screening actually works">
+          <p>
             Shariah status on this site comes from exactly one source: the{" "}
-            <strong className="font-semibold text-navy-900">
-              KMI All Shares Islamic Index
-            </strong>{" "}
+            <strong className="font-semibold text-navy-900">KMI All Shares Islamic Index</strong>{" "}
             published by the Pakistan Stock Exchange. A company carries the Shariah verified badge
             here if, and only if, the exchange lists it as a constituent of that index. When the
             exchange adds or removes a company, the badge on this site follows.
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-700">
-            The AI never decides what is Shariah compliant. It is not asked to. Before the model sees anything,
-            the candidate list is filtered down to KMI constituents only, so the model is choosing
-            among stocks the exchange has already screened. If the model were to name a company
-            outside that list, the pick is discarded before it is saved. The compliance decision
-            sits with the exchange and the scholars who advise its index methodology, not with a
-            language model and not with us.
+          <p>
+            The AI never decides what is Shariah compliant. It is not asked to. Before the model
+            sees anything, the candidate list is filtered down to KMI constituents only, so the
+            model is choosing among stocks the exchange has already screened. If the model names a
+            company outside that list, the pick is discarded before it is saved. The compliance
+            decision sits with the exchange and the scholars who advise its index methodology, not
+            with a language model and not with us.
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-700">
+          <p>
             Two honest caveats. Index membership is reviewed periodically, so a company can pass a
             screen and later fail one. And index membership is a screen, not a personal ruling. If
             a specific holding matters to you religiously, ask a qualified scholar. We are not one.
           </p>
-        </div>
+        </Card>
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">Where the data comes from</h2>
-          <ul className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
-            <li>
-              <strong className="text-navy-900">Prices and market data.</strong> The PSX Data
-              Portal at dps.psx.com.pk. That covers closing prices, open, high, low, volume and
-              index levels, plus announced dividends with their book closure dates and the AGM and
-              EOGM calendar. This data can be delayed, so treat every price on the site as
-              indicative and confirm with your broker before you trade.
-            </li>
-            <li>
-              <strong className="text-navy-900">Shariah status.</strong> The KMI All Shares Islamic
-              Index constituent list published by the Pakistan Stock Exchange, and nothing else.
-            </li>
-            <li>
-              <strong className="text-navy-900">Technical indicators.</strong> Computed here from
-              roughly five years of exchange closing prices. That includes RSI over 14 periods, the
-              20, 50 and 200 day simple moving averages, the 52 week high and low with the current
-              position inside that range, realised volatility, and support and resistance levels.
-            </li>
-            <li>
-              <strong className="text-navy-900">The AI models.</strong> Groq running Llama, with
-              Google Gemini as the fallback when Groq is unavailable. Both are used on their free
-              tiers, which is part of how the site stays free.
-            </li>
-          </ul>
-        </div>
+        <Card title="Who it is for">
+          <p>
+            Pakistani retail investors who want to understand a company before buying it, who
+            care whether a stock is Shariah compliant, and who would rather read a page of
+            reasoning than act on a one-line tip.
+          </p>
+          <p>
+            It is not built for day traders. The indicators are computed from daily closing
+            prices, so nothing here is fast enough for intraday work.
+          </p>
+        </Card>
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">How it works, step by step</h2>
-          <ol className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-700">
-            <li>
-              <strong className="text-navy-900">1. The universe is filtered first.</strong>{" "}
-              Candidates are cut down to constituents of the KMI All Shares Islamic Index before
-              anything else happens.
-            </li>
-            <li>
-              <strong className="text-navy-900">2. Real numbers are attached.</strong> Each
-              candidate carries its latest price, RSI, moving averages, 52 week position and volume,
-              all computed in code from exchange closing prices.
-            </li>
-            <li>
-              <strong className="text-navy-900">3. The model ranks and explains.</strong> It picks
-              among the candidates it was given and writes the reasoning. It is not asked to recall
-              a price, a ticker or a compliance status from memory.
-            </li>
-            <li>
-              <strong className="text-navy-900">4. Invented tickers are thrown away.</strong> Any
-              symbol the model returns that is not in the supplied list is dropped before anything
-              is saved.
-            </li>
-            <li>
-              <strong className="text-navy-900">5. Prices come from the database.</strong> Entry
-              prices, buy zones and targets are calculated from stored data, never copied from the
-              model output, so a hallucinated number cannot reach the page.
-            </li>
-            <li>
-              <strong className="text-navy-900">6. Everything is recorded.</strong> Each pick is
-              logged on the day it is made and tracked from there, whatever happens next.
-            </li>
-          </ol>
-        </div>
-
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">What we deliberately do not do</h2>
-          <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-700">
+        <Card title="What we deliberately do not do">
+          <ul className="space-y-2.5">
             <li>
               We do not give personal investment advice. Nothing here is tailored to your income,
               your goals or your risk tolerance, because we know none of those things.
@@ -199,34 +274,32 @@ export default function AboutPage() {
               as an investment adviser.
             </li>
             <li>
-              We do not run a paid tier, a signal group, a Telegram channel or a WhatsApp
-              subscription, and we do not take payment to feature a stock.
+              We do not run a paid tier or a paid signal group, and we do not take payment to
+              feature a stock. The free brief and picks are also posted to our social channels.
             </li>
             <li>
-              We do not store anything about you. There are no accounts, and portfolio holdings you
-              type into the audit tool are used for that one request and then discarded.
+              We do not keep what you type into the portfolio audit: holdings entered there are
+              used for that one request and then discarded. An account is optional and only needed
+              to save a portfolio; what it stores is set out in the{" "}
+              <Link href="/privacy-policy" className={LINK}>
+                privacy policy
+              </Link>
+              .
             </li>
           </ul>
-        </div>
+        </Card>
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">Limitations, stated honestly</h2>
-          <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-700">
-            <li>
-              <strong className="text-navy-900">Support and resistance are approximations.</strong>{" "}
-              They are swing levels derived from daily closing prices, not intraday pivots. Real
-              intraday highs and lows can sit well outside them.
-            </li>
+        <Card title="Limitations, stated honestly">
+          <ul className="space-y-2.5">
             <li>
               <strong className="text-navy-900">Data can be delayed or wrong.</strong> Prices come
-              from the exchange portal and may lag the live market or arrive incomplete after a
-              feed problem. Corporate actions such as splits and bonus issues can distort a history
-              before it is adjusted.
+              from the exchange portal and may lag the live market. Corporate actions such as
+              splits and bonus issues can distort a history before it is adjusted.
             </li>
             <li>
-              <strong className="text-navy-900">The analysis is mostly technical.</strong> We do not
-              read financial statements line by line, model earnings, or judge management quality.
-              A chart cannot tell you a company is about to lose its biggest customer.
+              <strong className="text-navy-900">The analysis is mostly technical.</strong> We do
+              not read financial statements line by line, model earnings, or judge management.
+              Support and resistance are swing levels from closing prices, not intraday pivots.
             </li>
             <li>
               <strong className="text-navy-900">AI writing can be confidently wrong.</strong> The
@@ -234,58 +307,52 @@ export default function AboutPage() {
               and can misread a situation or overstate a case.
             </li>
             <li>
-              <strong className="text-navy-900">The track record is a short sample.</strong> A
-              handful of picks over a few months proves very little either way, and returns there
-              ignore brokerage, CDC charges and taxes.
+              <strong className="text-navy-900">The track record is tracked picks, not investor
+              returns.</strong> It ignores brokerage, CDC charges, taxes and dividends, and a few
+              months of overlapping picks prove very little. The research page lists the{" "}
+              <Link href="/research#limitations" className={LINK}>
+                biases in full
+              </Link>
+              .
             </li>
             <li>
-              <strong className="text-navy-900">PSX is a thin market.</strong> Some listed companies
-              trade rarely. A signal on a stock with almost no volume is close to meaningless, and
-              you may not be able to exit at the price you see.
+              <strong className="text-navy-900">PSX is a thin market.</strong> Some listed
+              companies trade rarely. A signal on a stock with almost no volume is close to
+              meaningless, and you may not be able to exit at the price you see.
             </li>
           </ul>
-        </div>
+        </Card>
 
-        <div className="card mt-5 p-5 sm:p-6">
-          <h2 className="text-base font-bold text-navy-900">Free, and how it is funded</h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">
-            Everything on SmartSarmaya is free to use. The site is paid for by Google AdSense
+        <Card title="Free, and how it is funded">
+          <p>
+            Everything on {SITE_NAME} is free to use. The site is paid for by Google AdSense
             advertising, which is why you see ad slots on some pages. We do not accept payment from
             listed companies, brokers or fund managers to cover a stock, and no advertiser has any
             say in what the picks are. If that ever changes it will be stated on this page first.
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-slate-700">
-            Questions, or a data error you want fixed? Write to{" "}
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
+        </Card>
+
+        <Card id="contact" title="Contact">
+          <p>
+            Questions, corrections, research enquiries, or a data error you want fixed: write to{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
               {CONTACT_EMAIL}
             </a>{" "}
-            or see the{" "}
-            <Link
-              href="/contact"
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
+            or use the{" "}
+            <Link href="/contact" className={LINK}>
               contact page
             </Link>
             . The{" "}
-            <Link
-              href="/privacy-policy"
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
+            <Link href="/privacy-policy" className={LINK}>
               privacy policy
             </Link>{" "}
             and{" "}
-            <Link
-              href="/terms-of-service"
-              className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
-            >
+            <Link href="/terms-of-service" className={LINK}>
               terms of service
             </Link>{" "}
             set out the rest.
           </p>
-        </div>
+        </Card>
 
         <div className="card mt-5 p-5 sm:p-6">
           <h2 className="text-base font-bold text-navy-900">Common questions</h2>

@@ -23,7 +23,10 @@ DB_TS = ROOT / "frontend" / "src" / "lib" / "db.ts"
 PORTFOLIO_TS = ROOT / "frontend" / "src" / "lib" / "portfolio.ts"
 
 # Tables the site writes itself, from a visitor's action.
-SITE_WRITTEN = {"subscribers", "profiles", "holdings", "trades", "watchlist", "price_alerts"}
+SITE_WRITTEN = {
+    "subscribers", "profiles", "holdings", "trades", "watchlist", "price_alerts",
+    "page_views_daily",
+}
 
 # Identifiers that appear in the SQL but are not columns.
 SQL_NOISE = {
@@ -36,6 +39,8 @@ SQL_NOISE = {
     # statements that change data
     "insert", "into", "values", "update", "set", "delete", "returning",
     "conflict", "nothing", "excluded", "now",
+    # a lateral join over the elements of a JSON array
+    "lateral", "jsonb_array_elements",
 }
 
 
@@ -47,6 +52,7 @@ def _table_columns() -> dict[str, set[str]]:
             db.Payout, db.NewsItem, db.TopPick, db.PickTrack, db.DailyBrief,
             db.StockNote, db.Subscriber, db.Profile, db.Holding, db.PriceHistory,
             db.Trade, db.WatchlistItem, db.PayoutHistory, db.PriceAlert,
+            db.PageViewDaily,
         )
     }
 
@@ -78,7 +84,12 @@ def _tables_in(block: str) -> set[str]:
 
     `ON CONFLICT ... DO UPDATE SET` would otherwise read as a table named "set".
     """
-    found = re.findall(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)", block, re.IGNORECASE)
+    # Neither a function call (`FROM jsonb_array_elements(...)`, the name
+    # directly followed by "(") nor the LATERAL keyword is a table. A column
+    # list after a space, as in `INSERT INTO holdings (...)`, still counts.
+    found = re.findall(
+        r"\b(?:FROM|JOIN|INTO|UPDATE)\s+(?!LATERAL\b)([a-z_]+)\b(?!\()", block, re.IGNORECASE
+    )
     return {name for name in found if name.lower() != "set"}
 
 
@@ -215,7 +226,7 @@ def test_pipeline_writes_every_table_the_site_reads(blocks: list[str]) -> None:
     """A table the site reads but nothing ever writes would always look empty."""
     read: set[str] = set()
     for block in blocks:
-        read.update(re.findall(r"\bFROM\s+([a-z_]+)", block, re.IGNORECASE))
+        read.update(_tables_in(block) & set(re.findall(r"\bFROM\s+(\w+)", block, re.IGNORECASE)))
 
     written = {
         "stocks", "market_index", "movers", "sector_stats", "corporate_events",

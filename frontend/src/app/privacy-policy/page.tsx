@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy-policy" },
 };
 
-const LAST_UPDATED = "22 October 2026";
+const LAST_UPDATED = "8 December 2026";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -100,6 +100,15 @@ export default function PrivacyPolicyPage() {
               which pages are viewed, roughly where in the world the visit came from, the device
               and browser type, and how visitors move between pages. We look at this in aggregate
               to decide what to build next.
+            </li>
+            <li>
+              <strong className="text-navy-900">Our own page view counter.</strong> Each time a
+              page opens, your browser tells our server the page&apos;s path (for example
+              /track-record) and whether you arrived from another site. We add one to that
+              day&apos;s count for the page, and that count is all we store: no cookie, no IP
+              address, no device details and nothing that could identify you or link one view to
+              another. The totals are for our own records and are not shown publicly. If your
+              browser sends Do Not Track or Global Privacy Control, nothing is counted.
             </li>
             <li>
               <strong className="text-navy-900">Advertising signals.</strong> Google AdSense

@@ -5,6 +5,7 @@ import Footer from "@/components/site/Footer";
 import Navbar from "@/components/site/Navbar";
 import NewsletterSlideIn from "@/components/tools/NewsletterSlideIn";
 import JsonLd from "@/components/JsonLd";
+import PageViewBeacon from "@/components/PageViewBeacon";
 import { getAdsenseClientId } from "@/lib/adsense";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -127,6 +128,7 @@ export default function RootLayout({
         </main>
         <Footer />
         <NewsletterSlideIn />
+        <PageViewBeacon />
 
         {analyticsId ? (
           <>

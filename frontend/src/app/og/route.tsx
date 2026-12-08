@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getBriefByDate, getStock, getTopPicks } from "@/lib/db";
+import { PAGE_CARDS, type PageCard } from "@/lib/og";
 import { sectorBySlug } from "@/lib/sectors";
 import { SITE_NAME } from "@/lib/site";
 
@@ -261,6 +262,47 @@ async function briefCard(day: string) {
   );
 }
 
+const PAGE_COPY: Record<PageCard, { eyebrow: string; title: string; text: string; footer: string }> = {
+  about: {
+    eyebrow: "About SmartSarmaya",
+    title: "Free, Shariah-aware research for the PSX",
+    text: "Who builds it, how it works, and where every number comes from.",
+    footer: "Educational only. Not financial advice.",
+  },
+  research: {
+    eyebrow: "Research and methodology",
+    title: "How the picks are made and measured",
+    text: "Data sources, method, evaluation against the KSE-100, limitations and ethics.",
+    footer: "Open data: the full pick history is downloadable.",
+  },
+  changelog: {
+    eyebrow: "Changelog",
+    title: "What changed, and when",
+    text: "A dated list of every release of SmartSarmaya.",
+    footer: "Educational only. Not financial advice.",
+  },
+  publications: {
+    eyebrow: "Publications",
+    title: "Papers, preprints and articles",
+    text: "Written work about SmartSarmaya and its method.",
+    footer: "Educational only. Not financial advice.",
+  },
+};
+
+function pageCard(page: PageCard) {
+  const copy = PAGE_COPY[page];
+  return card(
+    <Frame eyebrow={copy.eyebrow} footer={copy.footer}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ fontSize: 62, fontWeight: 800, color: "#ffffff", lineHeight: 1.1 }}>
+          {copy.title}
+        </div>
+        <div style={{ fontSize: 30, color: SLATE, display: "flex" }}>{copy.text}</div>
+      </div>
+    </Frame>,
+  );
+}
+
 async function picksCard(slug: string) {
   const sector = sectorBySlug(slug);
   if (!sector) return fallbackCard();
@@ -324,6 +366,11 @@ export async function GET(request: Request) {
     if (type === "picks") {
       const slug = params.get("sector") ?? "";
       if (slug) return await picksCard(slug);
+    }
+    if (type === "page") {
+      const page = params.get("page") ?? "";
+      const known = PAGE_CARDS.find((name) => name === page);
+      if (known) return pageCard(known);
     }
   } catch {
     // A card is never worth failing a share for; fall through to the default.

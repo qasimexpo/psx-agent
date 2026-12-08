@@ -25,5 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   }
   revalidatePath("/", "layout");
+  // Route handlers are not pages under the layout, so the CSV is named here.
+  revalidatePath("/api/track-record.csv");
   return NextResponse.json({ revalidated: true, at: new Date().toISOString() });
 }

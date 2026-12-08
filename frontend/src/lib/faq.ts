@@ -17,12 +17,12 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: "Is SmartSarmaya free?",
     answer:
-      "Yes. Portfolio audits, stock analysis, Shariah-compliant picks and the daily market brief are all free, with no account or registration. The site is supported by advertising.",
+      "Yes. Portfolio audits, stock analysis, Shariah-compliant picks and the daily market brief are all free, and none of them needs an account. An optional free account lets you save a portfolio. The site is supported by advertising.",
   },
   {
     question: "Do you store my portfolio?",
     answer:
-      "No. Holdings you enter are used to compute the audit in that request and are never written to a database or associated with you.",
+      "Not from the portfolio audit: holdings you enter there are used to compute the audit in that request and are never written to a database or associated with you. If you choose to create a free account and save a portfolio, it is stored so you can return to it, and the privacy policy sets out exactly what is kept.",
   },
   {
     question: "Where does the market data come from?",
