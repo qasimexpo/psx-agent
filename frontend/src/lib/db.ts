@@ -1028,3 +1028,151 @@ export async function getPriceHistories(
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// track record: full history, for the CSV download and the research page
+// ---------------------------------------------------------------------------
+
+export type TrackRecordRow = {
+  symbol: string;
+  timeframe: string;
+  sector: string;
+  entry_date: string;
+  entry_price: number;
+  exit_target: number | null;
+  /** As published with the pick; null when the published list no longer holds it. */
+  buy_zone: string | null;
+  risk_note: string | null;
+  /** open, hit_target or closed, as written by the pipeline. */
+  status: string;
+  last_price: number;
+  return_pct: number;
+  days_held: number;
+  /** When the pipeline last marked this pick; frozen once it is settled. */
+  updated_at: string | null;
+};
+
+/**
+ * Every tracked pick, newest first, joined to the pick as it was published.
+ *
+ * Buy zone and risk note are not stored on pick_track; they live in the
+ * published list in top_picks for that day, sector and horizon. The lateral
+ * join finds the symbol inside that list. If the day's list was regenerated
+ * and no longer contains the symbol, both come back null rather than guessed.
+ */
+export async function getTrackRecordRows(): Promise<TrackRecordRow[]> {
+  const rows = await query<Row>`
+    SELECT t.symbol, t.timeframe, t.sector, t.entry_date, t.entry_price, t.exit_target,
+           t.last_price, t.return_pct, t.days_held, t.status, t.updated_at,
+           p.el ->> 'buy_zone' AS buy_zone,
+           p.el ->> 'risk' AS risk_note
+    FROM pick_track t
+    LEFT JOIN top_picks tp
+      ON tp.timeframe = t.timeframe
+     AND tp.sector = t.sector
+     AND tp.pick_date = t.entry_date
+    LEFT JOIN LATERAL (
+      SELECT el
+      FROM jsonb_array_elements(tp.ai_response_json::jsonb -> 'picks') el
+      WHERE el ->> 'symbol' = t.symbol
+      LIMIT 1
+    ) p ON TRUE
+    ORDER BY t.entry_date DESC, t.sector ASC, t.timeframe ASC, t.symbol ASC
+  `;
+  const text = (value: unknown): string | null => {
+    if (value === null || value === undefined) return null;
+    const trimmed = String(value).trim();
+    return trimmed ? trimmed : null;
+  };
+  return rows.map((row) => ({
+    symbol: String(row.symbol),
+    timeframe: String(row.timeframe),
+    sector: String(row.sector),
+    entry_date: toIsoDay(row.entry_date),
+    entry_price: num(row.entry_price),
+    exit_target: maybeNum(row.exit_target),
+    buy_zone: text(row.buy_zone),
+    risk_note: text(row.risk_note),
+    status: String(row.status),
+    last_price: num(row.last_price),
+    return_pct: num(row.return_pct),
+    days_held: num(row.days_held),
+    updated_at: toIsoInstant(row.updated_at),
+  }));
+}
+
+/** When the pipeline last marked any pick: the "as of" time of the track record. */
+export async function getTrackRecordAsOf(): Promise<string | null> {
+  const rows = await query<Row>`
+    SELECT MAX(updated_at) AS latest FROM pick_track
+  `;
+  return toIsoInstant(rows[0]?.latest);
+}
+
+// ---------------------------------------------------------------------------
+// first-party page view counts (no cookies, no IPs, no user agents stored)
+// ---------------------------------------------------------------------------
+
+/** Adds one view to a day and path; `visit` is 1 when the view began a visit. */
+export async function recordPageView(day: string, path: string, visit: 0 | 1): Promise<void> {
+  await mutate`
+    INSERT INTO page_views_daily (day, path, views, visits)
+    VALUES (${day}, ${path}, 1, ${visit})
+    ON CONFLICT (day, path) DO UPDATE
+      SET views = page_views_daily.views + 1,
+          visits = page_views_daily.visits + EXCLUDED.visits
+  `;
+}
+
+export type DailyViews = { day: string; views: number; visits: number };
+export type PathViews = { path: string; views: number; visits: number };
+export type PathDayViews = { day: string; path: string; views: number; visits: number };
+
+/** Site-wide totals per day since a date (inclusive), oldest first. */
+export async function getDailyViews(since: string): Promise<DailyViews[]> {
+  const rows = await query<Row>`
+    SELECT day, SUM(views)::int AS views, SUM(visits)::int AS visits
+    FROM page_views_daily
+    WHERE day >= ${since}
+    GROUP BY day
+    ORDER BY day ASC
+  `;
+  return rows.map((row) => ({
+    day: toIsoDay(row.day),
+    views: num(row.views),
+    visits: num(row.visits),
+  }));
+}
+
+/** The most viewed paths since a date (inclusive). */
+export async function getTopPaths(since: string, limit = 25): Promise<PathViews[]> {
+  const rows = await query<Row>`
+    SELECT path, SUM(views)::int AS views, SUM(visits)::int AS visits
+    FROM page_views_daily
+    WHERE day >= ${since}
+    GROUP BY path
+    ORDER BY views DESC, path ASC
+    LIMIT ${limit}
+  `;
+  return rows.map((row) => ({
+    path: String(row.path),
+    views: num(row.views),
+    visits: num(row.visits),
+  }));
+}
+
+/** Every day and path since a date (inclusive), for the CSV export. */
+export async function getPathDayViews(since: string): Promise<PathDayViews[]> {
+  const rows = await query<Row>`
+    SELECT day, path, views, visits
+    FROM page_views_daily
+    WHERE day >= ${since}
+    ORDER BY day ASC, path ASC
+  `;
+  return rows.map((row) => ({
+    day: toIsoDay(row.day),
+    path: String(row.path),
+    views: num(row.views),
+    visits: num(row.visits),
+  }));
+}

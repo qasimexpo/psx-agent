@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getMarketStats, listBriefs, listSitemapSymbols } from "@/lib/db";
 import { briefPath } from "@/lib/briefs";
+import { changelogEntries } from "@/content/changelog";
 import { listGuides } from "@/lib/guides";
 import { PICK_SECTORS } from "@/lib/sectors";
 import { SITE_URL } from "@/lib/site";
@@ -43,6 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // and the evergreen pages carry none at all.
   const marketAt = asDate(market.updatedAt);
   const briefAt = asDate(briefs[0]?.updated_at);
+  const latestChange = changelogEntries()[0]?.date;
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, lastModified: latest(marketAt, briefAt), changeFrequency: "hourly", priority: 1 },
@@ -58,7 +60,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
     { url: `${SITE_URL}/calculators`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${SITE_URL}/research`, lastModified: marketAt, changeFrequency: "daily", priority: 0.7 },
     { url: `${SITE_URL}/about`, changeFrequency: "monthly", priority: 0.6 },
+    {
+      url: `${SITE_URL}/changelog`,
+      lastModified: asDate(latestChange),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    { url: `${SITE_URL}/publications`, changeFrequency: "monthly", priority: 0.4 },
     { url: `${SITE_URL}/contact`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${SITE_URL}/privacy-policy`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/terms-of-service`, changeFrequency: "yearly", priority: 0.3 },

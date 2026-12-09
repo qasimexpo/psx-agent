@@ -8,10 +8,18 @@ import { SITE_URL } from "@/lib/site";
  * the public internet rather than being handed bytes.
  */
 
+/**
+ * Fixed cards for content pages. The text lives in the route, keyed by name,
+ * so a query string can never put arbitrary words on a card with our brand.
+ */
+export const PAGE_CARDS = ["about", "research", "changelog", "publications"] as const;
+export type PageCard = (typeof PAGE_CARDS)[number];
+
 type OgTarget =
   | { type: "stock"; symbol: string }
   | { type: "brief"; date: string }
   | { type: "picks"; sector: string }
+  | { type: "page"; page: PageCard }
   | { type: "site" };
 
 export function ogPath(target: OgTarget): string {
@@ -22,6 +30,8 @@ export function ogPath(target: OgTarget): string {
       return `/og?type=brief&date=${encodeURIComponent(target.date)}`;
     case "picks":
       return `/og?type=picks&sector=${encodeURIComponent(target.sector)}`;
+    case "page":
+      return `/og?type=page&page=${target.page}`;
     default:
       return "/og";
   }

@@ -1,3 +1,4 @@
+import { filled, visibleTeam } from "@/config/project";
 import {
   CONTACT_EMAIL,
   EDITOR,
@@ -6,6 +7,22 @@ import {
   SITE_URL,
   SOCIAL_LINKS,
 } from "@/lib/site";
+
+/** Team members, only once every required field is filled in the config. */
+const teamPeople = visibleTeam().map((person, index) => {
+  const bio = filled(person.bio);
+  return {
+    "@type": "Person",
+    "@id": `${SITE_URL}/#team-${index + 1}`,
+    name: person.name,
+    jobTitle: person.role,
+    affiliation: { "@type": "Organization", name: person.affiliation },
+    url: person.profileUrl,
+    sameAs: [person.profileUrl],
+    ...(bio ? { description: bio } : {}),
+    memberOf: { "@id": `${SITE_URL}/#organization` },
+  };
+});
 
 /**
  * The brand entity, emitted on every page. Anything that describes one page
@@ -24,6 +41,9 @@ const structuredData = {
       description: SITE_DESCRIPTION,
       areaServed: { "@type": "Country", name: "Pakistan" },
       founder: { "@id": EDITOR.id },
+      ...(teamPeople.length
+        ? { member: teamPeople.map((person) => ({ "@id": person["@id"] })) }
+        : {}),
       contactPoint: {
         "@type": "ContactPoint",
         email: CONTACT_EMAIL,
@@ -40,10 +60,12 @@ const structuredData = {
       "@id": EDITOR.id,
       name: EDITOR.name,
       jobTitle: EDITOR.jobTitle,
-      description: EDITOR.bio,
+      ...(EDITOR.bio ? { description: EDITOR.bio } : {}),
       url: EDITOR.url,
+      ...(EDITOR.sameAs.length ? { sameAs: EDITOR.sameAs } : {}),
       worksFor: { "@id": `${SITE_URL}/#organization` },
     },
+    ...teamPeople,
     {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,

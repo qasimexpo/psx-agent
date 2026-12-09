@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getScorecard, getTrackedPicks } from "@/lib/db";
-import { changeClass, money, percent, shortDate } from "@/lib/format";
+import { getScorecard, getTrackRecordAsOf, getTrackedPicks } from "@/lib/db";
+import { changeClass, dateTimePkt, money, percent, shortDate } from "@/lib/format";
 import { Disclaimer, EmptyState, SectionHeading, StatTile, SymbolLink } from "@/components/ui/Primitives";
 import { EDITOR, SITE_URL } from "@/lib/site";
 
@@ -28,7 +28,11 @@ const HORIZON_LABEL: Record<string, string> = {
 };
 
 export default async function TrackRecordPage() {
-  const [scorecard, picks] = await Promise.all([getScorecard(), getTrackedPicks(80)]);
+  const [scorecard, picks, asOf] = await Promise.all([
+    getScorecard(),
+    getTrackedPicks(80),
+    getTrackRecordAsOf(),
+  ]);
 
   // The scorecard is a dataset in the plain sense: one row per pick, marked
   // to market. Describing it as one lets search and answer engines cite the
@@ -48,7 +52,14 @@ export default async function TrackRecordPage() {
     ...(entryDates.length
       ? { temporalCoverage: `${entryDates[0]}/${entryDates[entryDates.length - 1]}` }
       : {}),
+    ...(asOf ? { dateModified: asOf } : {}),
     spatialCoverage: { "@type": "Place", name: "Pakistan Stock Exchange" },
+    distribution: {
+      "@type": "DataDownload",
+      encodingFormat: "text/csv",
+      contentUrl: `${SITE_URL}/api/track-record.csv`,
+    },
+    isBasedOn: `${SITE_URL}/research`,
     variableMeasured: [
       "entry price (PKR)",
       "latest price (PKR)",
@@ -73,6 +84,28 @@ export default async function TrackRecordPage() {
           description="Every pick we publish is recorded with the price at the time and marked to market from then on. Nothing is removed when it goes wrong."
         />
 
+        <div className="-mt-2 mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 text-sm">
+          <p className="text-slate-600">
+            <span className="font-semibold text-navy-900">As of</span>{" "}
+            {asOf ? <time dateTime={asOf}>{dateTimePkt(asOf)}</time> : "not yet marked"}
+          </p>
+          <Link
+            href="/research#evaluation"
+            className="font-semibold text-emerald-600 underline-offset-2 hover:underline"
+          >
+            How these figures are calculated
+          </Link>
+          {scorecard.total > 0 ? (
+            <a
+              href="/api/track-record.csv"
+              download
+              className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-navy-900 transition hover:border-emerald-500 hover:text-emerald-700"
+            >
+              Download full history (CSV)
+            </a>
+          ) : null}
+        </div>
+
         {scorecard.total > 0 ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -96,9 +129,16 @@ export default async function TrackRecordPage() {
             </div>
 
             <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
-              <strong>How to read this.</strong> Returns are measured from the price at the moment
-              the pick was published to the latest price, with no allowance for brokerage or taxes.
+              <strong>How to read this.</strong> These are tracked picks, not investor returns:
+              nobody&apos;s money is behind these numbers, and they are not profit made by anyone
+              who used the site. Returns are measured from the price at the moment the pick was
+              published to the latest price, with no allowance for brokerage, taxes or dividends.
               A short sample proves very little. Past performance says nothing about future results.
+              The{" "}
+              <Link href="/research#evaluation" className="font-semibold underline underline-offset-2">
+                methodology
+              </Link>{" "}
+              defines every figure on this page.
             </p>
 
             <div className="card mt-5 overflow-hidden">
