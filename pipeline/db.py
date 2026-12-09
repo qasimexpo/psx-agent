@@ -271,6 +271,36 @@ class PickTrack(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
 
 
+class PickArchive(Base):
+    """Append-only research record of every pick the model produced (Sample B).
+
+    top_picks is overwritten when a list is regenerated on the same day, and
+    pick_track keeps only the first run's entries, so neither is a faithful
+    log. This table gets one row per item per run, written before the list is
+    published and never updated: a database trigger rejects UPDATE, DELETE and
+    TRUNCATE. Items the code discarded (not in the compliant candidate list)
+    and backfilled items are kept too, labelled by `source`.
+    """
+
+    __tablename__ = "pick_archive"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(36), index=True)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    pick_date: Mapped[date] = mapped_column(Date, index=True)
+    sector: Mapped[str] = mapped_column(String(64))
+    timeframe: Mapped[str] = mapped_column(String(16))
+    rank: Mapped[int | None] = mapped_column(Integer)  # position as published; None if discarded
+    symbol: Mapped[str] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(16))  # model | backfill | discarded
+    model_used: Mapped[str] = mapped_column(String(64), default="")
+    prompt_sha256: Mapped[str] = mapped_column(String(64), default="")  # system prompt version
+    input_sha256: Mapped[str] = mapped_column(String(64), default="")  # full user prompt
+    pick: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # as published; None if discarded
+    model_item: Mapped[Any] = mapped_column(JSON)  # the model's own item, untruncated
+    archived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
 class DailyBrief(Base):
     __tablename__ = "daily_briefs"
     __table_args__ = (UniqueConstraint("brief_date", "session", name="uq_brief_date_session"),)
@@ -709,10 +739,45 @@ def _init_db(engine) -> None:
         if engine.dialect.name == "postgresql":
             with engine.begin() as conn:
                 _close_rest_api(conn)
+            with engine.begin() as conn:
+                _make_append_only(conn, PickArchive.__tablename__)
         logger.info("Database schema is ready.")
     except SQLAlchemyError:
         logger.exception("Failed to initialise the database schema.")
         raise
+
+
+def _make_append_only(conn, table: str) -> None:
+    """Reject UPDATE, DELETE and TRUNCATE on a research table at the database level.
+
+    Checks first and creates only what is missing, like _close_rest_api, so a
+    normal run takes no locks.
+    """
+    has_function = conn.execute(
+        text("SELECT 1 FROM pg_proc WHERE proname = 'reject_archive_change'")
+    ).first()
+    if not has_function:
+        conn.execute(text(
+            "CREATE FUNCTION reject_archive_change() RETURNS trigger LANGUAGE plpgsql AS $$ "
+            "BEGIN RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP; END $$"
+        ))
+        # Keep it off the hosted REST API's /rpc list, like the tables.
+        conn.execute(text("REVOKE EXECUTE ON FUNCTION reject_archive_change() FROM PUBLIC"))
+    triggers = {
+        f"{table}_no_change": "BEFORE UPDATE OR DELETE",
+        f"{table}_no_truncate": "BEFORE TRUNCATE",
+    }
+    for name, event in triggers.items():
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_trigger WHERE tgname = :name"), {"name": name}
+        ).first()
+        if exists:
+            continue
+        level = "STATEMENT" if "TRUNCATE" in event else "ROW"
+        conn.execute(text(
+            f'CREATE TRIGGER "{name}" {event} ON "{table}" '
+            f"FOR EACH {level} EXECUTE FUNCTION reject_archive_change()"
+        ))
 
 
 # --------------------------------------------------------------------------
@@ -1033,6 +1098,15 @@ def upsert_top_picks(
             ],
             ["timeframe", "sector", "pick_date"],
         )
+
+
+def archive_picks(rows: list[dict[str, Any]]) -> int:
+    """Append one run's items to pick_archive. Insert only; never updates."""
+    if not rows:
+        return 0
+    with session_scope() as session:
+        session.add_all(PickArchive(**row, archived_at=_utc_now()) for row in rows)
+    return len(rows)
 
 
 def get_latest_picks(timeframe: str, sector: str) -> dict[str, Any] | None:

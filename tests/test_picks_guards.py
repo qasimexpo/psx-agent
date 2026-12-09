@@ -212,3 +212,38 @@ def test_scorecard_settles_a_pick_that_hits_its_target(sqlite_db):
 
     board = db.scorecard()
     assert board["targets_hit"] == 1
+
+
+def test_archive_keeps_every_item_with_its_source_and_rank(sqlite_db, monkeypatch):
+    """Sample B: published, discarded and backfilled items are all archived."""
+    from datetime import datetime, timezone
+
+    long_why = "w" * 900  # longer than the 400 characters published
+
+    def fake_complete_json(system, user, **kwargs):
+        item = lambda sym: {"symbol": sym, "summary": "s", "why": long_why, "risk": "r"}  # noqa: E731
+        return ({"daily": [item("NOTREAL"), item("LUCK")], "monthly": [], "yearly": []}, "test-model")
+
+    monkeypatch.setattr(picks.llm, "complete_json", fake_complete_json)
+    audit: list = []
+    horizons, _ = picks._generate_for_sector("Cement", "Friday, 05 September 2026", "no news", audit)
+
+    daily = [entry for entry in audit if entry["timeframe"] == "daily"]
+    assert [(e["symbol"], e["source"], e["rank"]) for e in daily] == [
+        ("NOTREAL", "discarded", None),
+        ("LUCK", "model", 1),
+        ("DGKC", "backfill", 2),
+    ]
+    assert daily[1]["model_item"]["why"] == long_why, "Model text must be kept untruncated"
+    assert daily[2]["model_item"] is None
+    assert all(len(e["prompt_sha256"]) == 64 and len(e["input_sha256"]) == 64 for e in audit)
+    # Monthly and yearly were empty, so both are fully backfilled.
+    assert {e["source"] for e in audit if e["timeframe"] != "daily"} == {"backfill"}
+    assert len(horizons["daily"]) == 2
+
+    stamp = datetime(2026, 12, 10, 9, 17, tzinfo=timezone.utc)
+    written = db.archive_picks([
+        {**e, "run_id": "r1", "generated_at": stamp, "pick_date": date(2026, 12, 10), "sector": "Cement"}
+        for e in audit
+    ])
+    assert written == len(audit)
