@@ -17,8 +17,10 @@ database, and any symbol the model invents is discarded.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -140,9 +142,21 @@ def _build_pick(
     }
 
 
+def _sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
 def _generate_for_sector(
-    sector: str, report_date: str, news_block: str
+    sector: str,
+    report_date: str,
+    news_block: str,
+    audit: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], str]:
+    """Picks per horizon for one sector.
+
+    When `audit` is given it receives one record per item the model returned,
+    published or not, plus every backfilled pick, for the append-only archive.
+    """
     candidates = _candidates_for(sector)
     if len(candidates) < 2:
         raise ValueError(f"Only {len(candidates)} Shariah-compliant candidates for {sector}.")
@@ -161,6 +175,24 @@ def _generate_for_sector(
         prompts.SECTOR_PICKS_SYSTEM, user_prompt, max_tokens=3000
     )
 
+    common = {
+        "model_used": model_used,
+        "prompt_sha256": _sha256(prompts.SECTOR_PICKS_SYSTEM),
+        "input_sha256": _sha256(user_prompt),
+    }
+
+    def record(horizon: str, symbol: Any, source: str, pick: Any, item: Any) -> None:
+        if audit is None:
+            return
+        audit.append({
+            **common,
+            "timeframe": horizon,
+            "symbol": str(symbol or "")[:32],
+            "source": source,
+            "pick": pick,
+            "model_item": item,
+        })
+
     result: dict[str, list[dict[str, Any]]] = {}
     for horizon in PICK_TIMEFRAMES:
         raw_items = payload.get(horizon)
@@ -171,6 +203,7 @@ def _generate_for_sector(
         seen: set[str] = set()
         for item in raw_items:
             if not isinstance(item, dict):
+                record(horizon, "", "discarded", None, item)
                 continue
             symbol = psx.normalize_symbol(item.get("symbol"))
             candidate = by_symbol.get(symbol)
@@ -179,13 +212,15 @@ def _generate_for_sector(
                     "%s/%s: discarding %s, not in the compliant candidate list.",
                     sector, horizon, symbol or item.get("symbol"),
                 )
+                record(horizon, symbol or item.get("symbol"), "discarded", None, item)
                 continue
-            if symbol in seen:
+            if symbol in seen or len(picks) >= PICKS_PER_SECTOR:
+                record(horizon, symbol, "discarded", None, item)
                 continue
             seen.add(symbol)
-            picks.append(_build_pick(item, candidate, horizon, sector))
-            if len(picks) >= PICKS_PER_SECTOR:
-                break
+            pick = _build_pick(item, candidate, horizon, sector)
+            picks.append(pick)
+            record(horizon, symbol, "model", pick, item)
 
         # Backfill from the ranked candidates if the model returned too few.
         for candidate in candidates:
@@ -194,22 +229,31 @@ def _generate_for_sector(
             if candidate["symbol"] in seen:
                 continue
             seen.add(candidate["symbol"])
-            picks.append(
-                _build_pick(
-                    {
-                        "summary": f"{candidate['name']} is among the most liquid "
-                        f"Shariah-compliant names in {sector}.",
-                        "why": "Included on liquidity and index membership while the "
-                        "model response was incomplete.",
-                        "risk": "Thesis not individually reviewed this run.",
-                    },
-                    candidate,
-                    horizon,
-                    sector,
-                )
+            pick = _build_pick(
+                {
+                    "summary": f"{candidate['name']} is among the most liquid "
+                    f"Shariah-compliant names in {sector}.",
+                    "why": "Included on liquidity and index membership while the "
+                    "model response was incomplete.",
+                    "risk": "Thesis not individually reviewed this run.",
+                },
+                candidate,
+                horizon,
+                sector,
             )
+            picks.append(pick)
+            record(horizon, candidate["symbol"], "backfill", pick, None)
 
         result[horizon] = picks
+
+    if audit is not None:
+        rank_of = {
+            id(pick): position
+            for picks in result.values()
+            for position, pick in enumerate(picks, start=1)
+        }
+        for entry in audit:
+            entry["rank"] = rank_of.get(id(entry["pick"])) if entry["pick"] is not None else None
 
     return result, model_used
 
@@ -239,11 +283,27 @@ def run(sectors: list[str] | None = None) -> dict[str, int]:
         if index > 1 and PICKS_PAUSE_SECONDS:
             time.sleep(PICKS_PAUSE_SECONDS)
 
+        audit: list[dict[str, Any]] = []
         try:
-            horizons, model_used = _generate_for_sector(sector, report_date, news_block)
+            horizons, model_used = _generate_for_sector(sector, report_date, news_block, audit)
         except Exception:  # noqa: BLE001 - one sector must not stop the run
             failed += 1
             logger.exception("%s: generation failed.", label)
+            continue
+
+        # Research archive (Sample B) first: a pick that reaches the site must
+        # already be on record, so if this write fails the sector is not published.
+        try:
+            generated_at = datetime.now(PKT)
+            run_id = str(uuid.uuid4())
+            db.archive_picks([
+                {**entry, "run_id": run_id, "generated_at": generated_at,
+                 "pick_date": today, "sector": sector}
+                for entry in audit
+            ])
+        except Exception:  # noqa: BLE001 - one sector must not stop the run
+            failed += 1
+            logger.exception("%s: archive write failed; not publishing this sector.", label)
             continue
 
         entries: list[dict[str, Any]] = []
