@@ -882,6 +882,105 @@ body {
   }
 }
 
+/* Hero interactions keep the text and hit targets stable. */
+.hero-action-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+}
+
+.hero-action-label svg {
+  flex-shrink: 0;
+}
+
+.hero-preview {
+  position: absolute;
+  bottom: 1rem;
+  inset-inline: 0;
+  text-align: center;
+  color: #b4c7da;
+  font-size: .875rem;
+  pointer-events: none;
+}
+
+.hero-preview strong {
+  display: block;
+  color: #83f2cf;
+}
+
+.hero-preview:has(strong:not(:empty)) span {
+  display: none;
+}
+
+.hero-mobile-stocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.hero-mobile-stocks a {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border-radius: .75rem;
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 880px) {
+  .hero-mobile-stocks { display: none; }
+}
+
+@keyframes hero-arrive {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-actions, .hero-copy dl, .hero-mobile-stocks, .hero-preview strong:not(:empty) {
+    animation: hero-arrive 420ms ease-out backwards;
+  }
+  .hero-copy dl, .hero-mobile-stocks { animation-delay: 90ms; }
+  .hero-mobile-stocks a:active { transform: scale(.97); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle closest-side, #36edb627, transparent);
+    opacity: 0;
+    transform: translate(calc(var(--px) * 100%), calc(var(--py) * 100%));
+    transition: opacity 260ms ease, transform 130ms ease-out;
+  }
+  .hero-stage[data-tracking]::before { opacity: 1; }
+  .hero-action-label {
+    transform: translate(var(--pull-x, 0px), var(--pull-y, 0px));
+    transition: transform 160ms ease-out;
+  }
+  .hero-actions a:is(:hover, :focus-visible) {
+    box-shadow: 0 0 24px rgb(52 211 153 / 22%);
+  }
+  .hero-scene:has(.orbit-chip:is(:hover, :focus-visible)) .orbit-path {
+    border-color: rgb(52 211 153 / 45%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-chip:is(:hover, :focus-visible) {
+    transform: translate(-50%, -50%);
+    transition: none;
+  }
+}
+
 /* Market map tiles: the mark is the hit target, so it responds to the pointer
    and to keyboard focus. Opacity rather than a colour change, so the tile's
    value is never misstated by the highlight. */

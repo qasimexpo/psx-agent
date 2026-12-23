@@ -93,6 +93,11 @@ export default function Hero({
 }) {
   const hasRecord = scorecard.total >= 10;
   const satellites = buildSatellites(picks, quotes);
+  const previews = new Map(quotes.map(quote => [
+    quote.symbol,
+    [quote.name || quote.symbol, quote.current_price > 0 ? `PKR ${quote.current_price.toFixed(2)}` : ""]
+      .filter(Boolean).join(" / "),
+  ]));
 
   return (
     <section className="relative overflow-hidden">
@@ -135,20 +140,20 @@ export default function Hero({
               a chatbot&apos;s guess. Free, and no account.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="hero-actions mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="#audit"
                 className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-base font-semibold text-white transition hover:bg-emerald-600"
               >
-                <Zap className="h-4 w-4" aria-hidden />
-                Audit my portfolio
+                <span className="hero-action-label"><Zap className="h-4 w-4" aria-hidden />
+                Audit my portfolio</span>
               </Link>
               <Link
                 href="#picks"
                 className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 px-6 py-3 text-base font-semibold text-white transition hover:bg-white/10"
               >
-                See today&apos;s Shariah-compliant picks
-                <ArrowRight className="h-4 w-4" aria-hidden />
+                <span className="hero-action-label">See today&apos;s Shariah-compliant picks
+                <ArrowRight className="h-4 w-4" aria-hidden /></span>
               </Link>
             </div>
 
@@ -183,7 +188,28 @@ export default function Hero({
             </p>
           </div>
 
+          {satellites.length > 0 && (
+            <nav className="hero-mobile-stocks" aria-label="Explore stocks">
+              {satellites.map(({ symbol, changePct }) => (
+                <Link key={symbol} href={`/stock/${symbol}`} className="focus-ring">
+                  {symbol}
+                  {changePct !== null && (
+                    <span className={changePct < 0 ? "orbit-chip-down" : "orbit-chip-up"}>
+                      {changePct > 0 ? "+" : ""}{changePct.toFixed(1)}%
+                    </span>
+                  )}
+                </Link>
+              ))}
+            </nav>
+          )}
+
           <div className="hero-scene">
+            {satellites.length > 0 && (
+              <p className="hero-preview" aria-hidden>
+                <span>Explore a stock to see its research</span>
+                <strong />
+              </p>
+            )}
             <div className="hero-system">
               {ORBIT_RINGS.map((orbit) => {
                 const riders = satellites.slice(
@@ -216,6 +242,8 @@ export default function Hero({
                                       <Link
                                         href={`/stock/${rider.symbol}`}
                                         className="orbit-chip focus-ring"
+                                        data-preview={previews.get(rider.symbol) ?? `Explore ${rider.symbol} research`}
+                                        aria-label={`${rider.symbol} research. ${previews.get(rider.symbol) ?? ""}`}
                                       >
                                         {rider.symbol}
                                         {rider.changePct === null ? null : (
