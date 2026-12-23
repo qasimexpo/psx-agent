@@ -29,6 +29,8 @@ export type HoldingResult = {
 };
 
 export type PortfolioResult = {
+  coverage: string;
+  ai_requested: boolean;
   report_date: string;
   verdict: string;
   risk_summary: string;
@@ -102,8 +104,9 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 export function analyzePortfolio(
   shares: ShareInput[],
   horizon: string,
+  commentary = false,
 ): Promise<PortfolioResult> {
-  return postJson<PortfolioResult>("/api/analyze-portfolio", { shares, horizon });
+  return postJson<PortfolioResult>("/api/analyze-portfolio", { shares, horizon, commentary });
 }
 
 export function analyzeStock(symbol: string): Promise<StockResult> {

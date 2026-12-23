@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pipeline import db, llm, news as news_module, notify, prompts, psx, social
+from pipeline import db, indicators, llm, news as news_module, notify, prompts, psx, social
 from pipeline.config import (
     PICK_SECTORS,
     PICK_TIMEFRAMES,
@@ -66,8 +66,8 @@ def _candidates_block(rows: list[dict[str, Any]]) -> str:
             f"RSI14={_fmt(row.get('rsi_14'))} trend={row.get('trend') or 'n/a'} "
             f"rule_signal={row.get('signal') or 'n/a'} "
             f"1M={_fmt(row.get('change_1m_pct'), '%')} 1Y={_fmt(row.get('change_1y_pct'), '%')} "
-            f"vs50dma={'above' if (row.get('sma_50') and row['price'] > row['sma_50']) else 'below'} "
-            f"vs200dma={'above' if (row.get('sma_200') and row['price'] > row['sma_200']) else 'below'} "
+            f"vs50dma={indicators.versus_average(row['price'], row.get('sma_50'))} "
+            f"vs200dma={indicators.versus_average(row['price'], row.get('sma_200'))} "
             f"52w_position={_position_in_range(row)}"
         )
     return "\n".join(lines) if lines else "No candidates available."

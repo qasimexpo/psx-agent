@@ -273,9 +273,10 @@ def run_technicals(
             # is permanent, not a fault, so stamp tech_at to rotate it to the
             # back of the queue instead of retrying it first every single run.
             no_history += 1
-            updates.append(
-                {"symbol": symbol, "trend": "Insufficient data", "signal": "", "tech_at": now}
-            )
+            blank = indicators.Technicals(signal="").to_dict()
+            blank.pop("close")
+            blank.pop("data_points")
+            updates.append({"symbol": symbol, **blank, "tech_at": now})
             continue
 
         processed += 1

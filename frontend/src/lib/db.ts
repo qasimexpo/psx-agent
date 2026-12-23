@@ -88,7 +88,17 @@ async function runQuery<T>(
  * empty section is indistinguishable from missing data, so a transient
  * failure is retried once before giving up.
  */
-async function query<T = Row>(
+function query<T = Row>(strings: TemplateStringsArray, ...values: unknown[]) {
+  return read<T>(false, strings, ...values);
+}
+
+// Price lookups must distinguish a failed query from a genuine missing symbol.
+function priceQuery<T>(strings: TemplateStringsArray, ...values: unknown[]) {
+  return read<T>(true, strings, ...values);
+}
+
+async function read<T>(
+  required: boolean,
   strings: TemplateStringsArray,
   ...values: unknown[]
 ): Promise<T[]> {
@@ -107,7 +117,8 @@ async function query<T = Row>(
         await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }
-      console.error("[db] query failed:", message);
+      if (required) throw new Error("Price lookup unavailable");
+      console.error("[db] query failed");
       return [];
     }
   }
@@ -606,7 +617,7 @@ function toBrief(row: Row): BriefRow {
 }
 
 export async function getStock(symbol: string): Promise<StockDetail | null> {
-  const rows = await query<Row>`
+  const rows = await priceQuery<Row>`
     SELECT * FROM stocks WHERE symbol = ${symbol.toUpperCase()} LIMIT 1
   `;
   if (!rows.length) return null;
@@ -777,12 +788,28 @@ export async function getScorecard(): Promise<Scorecard> {
   };
 }
 
+export async function getHorizonStats() {
+  const rows = await query<Row>`
+    SELECT timeframe, COUNT(*) AS entries,
+           COUNT(*) FILTER (WHERE status = 'open') AS active,
+           COUNT(*) FILTER (WHERE hit_target) AS reached,
+           AVG(return_pct) AS mean_return
+    FROM pick_track
+    GROUP BY timeframe
+    ORDER BY timeframe
+  `;
+  return rows.map(row => ({
+    horizon: String(row.timeframe), entries: num(row.entries), active: num(row.active),
+    reached: num(row.reached), mean: num(row.mean_return),
+  }));
+}
+
 export async function getTrackedPicks(limit = 40): Promise<TrackedPick[]> {
   const rows = await query<Row>`
     SELECT symbol, timeframe, sector, entry_date, entry_price, last_price,
            return_pct, days_held, hit_target, status
     FROM pick_track
-    ORDER BY entry_date DESC, return_pct DESC
+    ORDER BY entry_date DESC, symbol, timeframe, sector
     LIMIT ${limit}
   `;
   return rows.map((row) => ({
@@ -901,7 +928,7 @@ export async function getQuotesFor(symbols: string[]): Promise<StockDetail[]> {
   if (!symbols.length) return [];
   const upper = symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean);
   if (!upper.length) return [];
-  const rows = await query<Row>`
+  const rows = await priceQuery<Row>`
     SELECT * FROM stocks WHERE symbol = ANY(${upper})
   `;
   return rows.map((row) => ({

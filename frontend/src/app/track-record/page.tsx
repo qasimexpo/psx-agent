@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getScorecard, getTrackRecordAsOf, getTrackedPicks } from "@/lib/db";
+import { getHorizonStats, getScorecard, getTrackRecordAsOf, getTrackedPicks } from "@/lib/db";
 import { changeClass, dateTimePkt, money, percent, shortDate } from "@/lib/format";
 import { Disclaimer, EmptyState, SectionHeading, StatTile, SymbolLink } from "@/components/ui/Primitives";
 import { EDITOR, SITE_URL } from "@/lib/site";
@@ -17,21 +17,22 @@ export const revalidate = 86400;
 export const metadata: Metadata = {
   title: "Track record of our AI Shariah-compliant picks",
   description:
-    "Every AI stock pick SmartSarmaya has published for the Pakistan Stock Exchange, with its entry price and current return. The good and the bad, updated daily.",
+    "Compare PSX research picks by horizon, open positions, observed targets and average price change. Includes recent entries and tracking methodology.",
   alternates: { canonical: "/track-record" },
 };
 
 const HORIZON_LABEL: Record<string, string> = {
-  daily: "Short term",
-  monthly: "Medium term",
-  yearly: "Long term",
+  daily: "Daily",
+  monthly: "Monthly",
+  yearly: "Yearly",
 };
 
 export default async function TrackRecordPage() {
-  const [scorecard, picks, asOf] = await Promise.all([
+  const [scorecard, picks, asOf, cohorts] = await Promise.all([
     getScorecard(),
     getTrackedPicks(80),
     getTrackRecordAsOf(),
+    getHorizonStats(),
   ]);
 
   // The scorecard is a dataset in the plain sense: one row per pick, marked
@@ -111,7 +112,7 @@ export default async function TrackRecordPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <StatTile label="Picks tracked" value={String(scorecard.total)} />
               <StatTile
-                label="Currently in profit"
+                label="Positive last mark"
                 value={`${scorecard.hit_rate}%`}
                 hint={`${scorecard.winners} of ${scorecard.total}`}
                 tone={scorecard.hit_rate >= 50 ? "positive" : "negative"}
@@ -132,7 +133,9 @@ export default async function TrackRecordPage() {
               <strong>How to read this.</strong> These are tracked picks, not investor returns:
               nobody&apos;s money is behind these numbers, and they are not profit made by anyone
               who used the site. Returns are measured from the price at the moment the pick was
-              published to the latest price, with no allowance for brokerage, taxes or dividends.
+              published to the last recorded price, with no allowance for brokerage, taxes or dividends.
+              All horizons stop at an observed target or 365 days. Daily, monthly and yearly
+              targets are fixed scenarios of +6%, +14% and +28%. Open picks count too.
               A short sample proves very little. Past performance says nothing about future results.
               The{" "}
               <Link href="/research#evaluation" className="font-semibold underline underline-offset-2">
@@ -140,6 +143,17 @@ export default async function TrackRecordPage() {
               </Link>{" "}
               defines every figure on this page.
             </p>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              {cohorts.map(group => (
+                <section key={group.horizon} className="card p-4">
+                  <h2 className="font-bold text-navy-900">{HORIZON_LABEL[group.horizon] ?? group.horizon}</h2>
+                  <p className="my-2 text-sm">{percent(group.mean)} average price change</p>
+                  <p className="text-xs text-slate-600">{group.entries} entries / {group.active} open / {group.reached} reached target</p>
+                </section>
+              ))}
+            </div>
+            <h2 className="mt-6 font-bold text-navy-900">Most recent entries ({picks.length} of {scorecard.total})</h2>
 
             <div className="card mt-5 overflow-hidden">
               <div className="table-scroll">
@@ -191,7 +205,7 @@ export default async function TrackRecordPage() {
                           {pick.hit_target ? (
                             <span className="badge badge-halal">Target reached</span>
                           ) : (
-                            <span className="badge badge-neutral">Open</span>
+                            <span className="badge badge-neutral">{pick.status === "closed" ? "Closed" : "Open"}</span>
                           )}
                         </td>
                       </tr>
@@ -224,7 +238,7 @@ export default async function TrackRecordPage() {
             <li>
               <strong className="text-navy-900">3. The model only ranks and explains.</strong> It
               chooses among the supplied candidates and writes the reasoning. Any ticker it invents
-              is discarded before anything is saved.
+              is discarded. Short lists can include liquidity-based fallback selections.
             </li>
             <li>
               <strong className="text-navy-900">4. Prices come from the database.</strong> Entry

@@ -29,6 +29,7 @@ const ACTION_STYLE: Record<string, string> = {
 
 export default function PortfolioAudit() {
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
+  const [commentary, setCommentary] = useState(false);
   const [horizon, setHorizon] = useState("medium");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,18 +49,23 @@ export default function PortfolioAudit() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
+    setResult(null);
 
     const shares: ShareInput[] = [];
     for (const row of rows) {
       const symbol = row.symbol.trim().toUpperCase();
       const buy_price = Number.parseFloat(row.buyPrice);
-      const quantity = Number.parseInt(row.quantity, 10);
-      if (!symbol) continue;
+      const quantity = Number(row.quantity);
+      if (!symbol && !row.quantity && !row.buyPrice) continue;
+      if (!symbol) {
+        setError("Enter a symbol for every holding with a price or quantity.");
+        return;
+      }
       if (!Number.isFinite(buy_price) || buy_price <= 0) {
         setError(`Enter the price you paid for ${symbol}.`);
         return;
       }
-      if (!Number.isFinite(quantity) || quantity <= 0) {
+      if (!Number.isInteger(quantity) || quantity <= 0) {
         setError(`Enter how many shares of ${symbol} you hold.`);
         return;
       }
@@ -72,9 +78,8 @@ export default function PortfolioAudit() {
     }
 
     setLoading(true);
-    setResult(null);
     try {
-      setResult(await analyzePortfolio(shares, horizon));
+      setResult(await analyzePortfolio(shares, horizon, commentary));
       trackEvent("portfolio_audit", { holdings: shares.length, horizon });
       requestAnimationFrame(() => {
         document.getElementById("audit-result")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -93,113 +98,132 @@ export default function PortfolioAudit() {
         <SectionHeading
           eyebrow="Free, no account, nothing stored"
           title="Audit your portfolio"
-          description="Enter what you hold. You get live prices, profit and loss, sector concentration, Shariah compliance and a per-holding call. Your holdings are used for this request only and never saved."
+          description="Check your holdings against the latest stored prices. Review price gains, sector exposure and KMI index membership."
         />
 
         <form onSubmit={handleSubmit} className="card p-5 sm:p-6">
-          <div className="space-y-3">
-            <div className="hidden gap-3 px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-[1fr_140px_140px_40px]">
-              <span>Symbol</span>
-              <span>Buy price (PKR)</span>
-              <span>Quantity</span>
-              <span />
+          <fieldset disabled={loading}>
+            <div className="space-y-3">
+              <div className="hidden gap-3 px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-[1fr_140px_140px_40px]">
+                <span>Symbol</span>
+                <span>Buy price (PKR)</span>
+                <span>Quantity</span>
+                <span />
+              </div>
+
+              {rows.map((row, index) => (
+                <div
+                  key={index}
+                  className="grid gap-3 sm:grid-cols-[1fr_140px_140px_40px] sm:items-center"
+                >
+                  <div>
+                  <label htmlFor={`symbol-${index}`} className="text-xs font-semibold sm:sr-only">Symbol {index + 1}</label>
+                  <SymbolInput
+                    id={`symbol-${index}`}
+                    value={row.symbol}
+                    onChange={(symbol) => update(index, "symbol", symbol)}
+                    exclude={usedSymbols.filter((s) => s !== row.symbol.trim().toUpperCase())}
+                  />
+                  </div>
+                  <label className="text-xs font-semibold">
+                    <span className="sm:sr-only">Buy price (PKR) for holding {index + 1}</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Buy price"
+                    value={row.buyPrice}
+                    onChange={(event) => update(index, "buyPrice", event.target.value)}
+                    className="focus-ring tabular w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    <span className="sm:sr-only">Quantity for holding {index + 1}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    step="1"
+                    min="1"
+                    placeholder="Quantity"
+                    value={row.quantity}
+                    onChange={(event) => update(index, "quantity", event.target.value)}
+                    className="focus-ring tabular w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+                    disabled={rows.length === 1}
+                    aria-label={`Remove holding ${index + 1}`}
+                    className="focus-ring justify-self-start rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 sm:justify-self-center"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
             </div>
 
-            {rows.map((row, index) => (
-              <div
-                key={index}
-                className="grid gap-3 sm:grid-cols-[1fr_140px_140px_40px] sm:items-center"
+            <label className="mt-5 flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+              <input type="checkbox" className="mt-1 accent-emerald-700" checked={commentary}
+                onChange={(event) => setCommentary(event.target.checked)} />
+              <span><strong className="block text-navy-900">Include AI commentary</strong>
+                By default, only SmartSarmaya processes your holdings. Opting in shares symbols, weights and
+                rounded percentage returns with Groq or Google Gemini. Quantities and purchase prices stay on our server during calculation.
+              </span>
+            </label>
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => setRows((current) => [...current, emptyRow()])}
+                disabled={rows.length >= MAX_ROWS}
+                className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <SymbolInput
-                  id={`symbol-${index}`}
-                  value={row.symbol}
-                  onChange={(symbol) => update(index, "symbol", symbol)}
-                  exclude={usedSymbols.filter((s) => s !== row.symbol.trim().toUpperCase())}
-                />
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="Buy price"
-                  value={row.buyPrice}
-                  onChange={(event) => update(index, "buyPrice", event.target.value)}
-                  className="focus-ring tabular w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  step="1"
-                  min="1"
-                  placeholder="Quantity"
-                  value={row.quantity}
-                  onChange={(event) => update(index, "quantity", event.target.value)}
-                  className="focus-ring tabular w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <Plus className="h-4 w-4" />
+                Add holding ({rows.length}/{MAX_ROWS})
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {commentary && <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                  {HORIZONS.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setHorizon(item.key)}
+                      className={`focus-ring rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                        horizon === item.key
+                          ? "bg-white text-navy-900 shadow-sm"
+                          : "text-slate-600 hover:text-navy-900"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>}
+
                 <button
-                  type="button"
-                  onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-                  disabled={rows.length === 1}
-                  aria-label={`Remove holding ${index + 1}`}
-                  className="focus-ring justify-self-start rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 sm:justify-self-center"
+                  type="submit"
+                  disabled={loading}
+                  className="focus-ring inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Analysing
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      Run free audit
+                    </>
+                  )}
                 </button>
               </div>
-            ))}
-          </div>
-
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <button
-              type="button"
-              onClick={() => setRows((current) => [...current, emptyRow()])}
-              disabled={rows.length >= MAX_ROWS}
-              className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Plus className="h-4 w-4" />
-              Add holding ({rows.length}/{MAX_ROWS})
-            </button>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg bg-slate-100 p-1">
-                {HORIZONS.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setHorizon(item.key)}
-                    className={`focus-ring rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                      horizon === item.key
-                        ? "bg-white text-navy-900 shadow-sm"
-                        : "text-slate-600 hover:text-navy-900"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="focus-ring inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Analysing
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Run free audit
-                  </>
-                )}
-              </button>
             </div>
-          </div>
 
+          </fieldset>
           {error ? (
-            <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               {error}
             </p>
@@ -268,7 +292,7 @@ function AuditResult({ result }: { result: PortfolioResult }) {
         </div>
         <div className="card p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Shariah compliant
+            KMI flagged
           </p>
           <p className="tabular mt-1 text-xl font-bold text-emerald-700">
             {result.totals.halal_pct}%
@@ -299,11 +323,12 @@ function AuditResult({ result }: { result: PortfolioResult }) {
           <span className="badge badge-neutral">{result.report_date}</span>
           {!result.ai_available ? (
             <span className="badge bg-amber-100 text-amber-800">
-              AI commentary unavailable, showing rules-based calls
+              {result.ai_requested ? "AI unavailable. Rules only" : "Rules only. No AI request"}
             </span>
           ) : null}
         </div>
 
+        <p className="mt-3 rounded-lg bg-slate-100 p-3 text-sm text-slate-700">{result.coverage}</p>
         <p className="mt-3 leading-relaxed text-slate-700">{result.verdict}</p>
         <p className="mt-2 leading-relaxed text-slate-600">{result.risk_summary}</p>
         <p className="mt-2 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm leading-relaxed text-emerald-900">
@@ -331,7 +356,7 @@ function AuditResult({ result }: { result: PortfolioResult }) {
                 <th className="px-4 py-2.5">Holding</th>
                 <th className="px-4 py-2.5 text-right">Qty</th>
                 <th className="px-4 py-2.5 text-right">Cost</th>
-                <th className="px-4 py-2.5 text-right">Live</th>
+                <th className="px-4 py-2.5 text-right">Quote</th>
                 <th className="px-4 py-2.5 text-right">P/L</th>
                 <th className="px-4 py-2.5 text-right">Weight</th>
                 <th className="px-4 py-2.5">Call</th>
@@ -344,9 +369,9 @@ function AuditResult({ result }: { result: PortfolioResult }) {
                     <div className="flex items-center gap-1.5">
                       <SymbolLink symbol={holding.symbol} />
                       {holding.is_kmi ? (
-                        <span className="badge badge-halal">Compliant</span>
+                        <span className="badge badge-halal">KMI</span>
                       ) : (
-                        <span className="badge badge-neutral">Not KMI</span>
+                        <span className="badge badge-neutral">Unverified</span>
                       )}
                     </div>
                     <p className="mt-0.5 max-w-[16rem] truncate text-xs text-slate-500">

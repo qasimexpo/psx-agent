@@ -27,7 +27,7 @@ export default async function StocksPage() {
           as="h1"
           eyebrow={`${rows.length} companies, ${halalCount} Shariah compliant`}
           title="PSX stock directory"
-          description="Live prices for the KSE-100 and every Shariah-compliant listing, grouped by sector. Each company has its own page with technicals, corporate actions and Islamic index status."
+          description="Browse stored PSX quotes by sector and build a watchlist on this device. Open a company for technicals, corporate actions and KMI membership."
         />
 
         <div className="mb-6">

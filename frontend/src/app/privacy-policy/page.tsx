@@ -246,11 +246,10 @@ export default function PrivacyPolicyPage() {
                 </tr>
                 <tr className="border-t border-slate-100">
                   <td className="px-3 py-2.5 font-semibold text-navy-900">Groq</td>
-                  <td className="px-3 py-2.5">Primary AI model provider, Llama</td>
+                  <td className="px-3 py-2.5">Primary AI model provider</td>
                   <td className="px-3 py-2.5">
-                    The prompt text for your request, including symbols and quantities you
-                    entered, and the text of a statement you import with identifying numbers
-                    removed
+                    Stock prompts, optional portfolio commentary with symbols, weights and rounded returns,
+                    and the text of imported statements with identifying numbers removed
                   </td>
                 </tr>
                 <tr className="border-t border-slate-100">
@@ -268,9 +267,10 @@ export default function PrivacyPolicyPage() {
             </table>
           </div>
           <p className="mt-4 text-sm leading-relaxed text-slate-700">
-            When you run a portfolio audit or a stock analysis, the text of that request is sent to
-            the AI provider so it can generate the answer. It is not sent with your name, your
-            email address or any account identifier, and saved portfolios are never sent at all. Each provider handles that request
+            Portfolio calculations run without AI by default. If you enable commentary, we send
+            symbols, weights, rounded percentage returns and market context without quantities
+            or purchase prices. Stock analysis also sends market context to
+            the AI provider so it can generate the answer. Each provider handles that request
             under its own privacy terms, so if the composition of your portfolio is sensitive to
             you, consider using the tool with a subset of your holdings.
           </p>
@@ -314,12 +314,13 @@ export default function PrivacyPolicyPage() {
               Delete your account, profile and saved holdings at any time from the account page.
               It takes effect immediately.
             </li>
+            <li>Starred stock symbols stay in local storage on this browser. Use Clear watchlist
+              in the stock directory to remove them.</li>
             <li>Block or delete cookies in your browser at any time.</li>
             <li>Turn off personalised ads at Google Ads Settings.</li>
             <li>Use a content blocker to stop analytics and ad scripts loading.</li>
             <li>
-              Simply do not enter holdings you are uncomfortable sending to an AI provider. Every
-              other part of the site works without them.
+              Leave AI commentary off to calculate your portfolio without sharing it with an AI provider.
             </li>
             <li>
               Ask us to delete any email correspondence we hold from you by writing to{" "}

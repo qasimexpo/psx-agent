@@ -162,7 +162,7 @@ export default function StockAnalyzer() {
                   </div>
                 ))}
                 <p className="border-t border-slate-200 pt-2 text-[11px] leading-relaxed text-slate-500">
-                  Levels are swing highs and lows from five years of exchange closing prices.
+                  Levels use closing prices. When support or resistance is missing, scenarios use 3% below or 8% above the stored quote.
                 </p>
               </dl>
             </div>

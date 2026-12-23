@@ -13,7 +13,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from pipeline import db, llm, news as news_module, prompts
+from pipeline import db, indicators, llm, news as news_module, prompts
 from pipeline.config import PKT, STOCK_PAGE_BATCH
 
 logger = logging.getLogger("smartsarmaya.jobs.stocks")
@@ -28,9 +28,9 @@ def _technicals_block(row: db.Stock) -> str:
             f"- Trend: {row.trend or 'n/a'} (rules-based signal: {row.signal or 'n/a'})",
             f"- RSI(14): {fmt(row.rsi_14)}",
             f"- Price vs 50-day average: "
-            f"{'above' if row.sma_50 and row.current_price > row.sma_50 else 'below'}",
+            f"{indicators.versus_average(row.current_price, row.sma_50)}",
             f"- Price vs 200-day average: "
-            f"{'above' if row.sma_200 and row.current_price > row.sma_200 else 'below'}",
+            f"{indicators.versus_average(row.current_price, row.sma_200)}",
             f"- Change: 1 month {fmt(row.change_1m_pct, '%')}, "
             f"3 months {fmt(row.change_3m_pct, '%')}, 1 year {fmt(row.change_1y_pct, '%')}",
             f"- Position in 52-week range: {_range_position(row)}",

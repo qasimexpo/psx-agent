@@ -1,8 +1,9 @@
+import { marketCall, recent, validNarrative } from "@/lib/research";
 import { NextResponse } from "next/server";
 import { getEventsFor, getNews, getQuotesFor, isDatabaseConfigured } from "@/lib/db";
 import { AiUnavailableError, completeJson, isAiConfigured } from "@/lib/ai";
 import { PORTFOLIO_SYSTEM, portfolioUser } from "@/lib/prompts";
-import { checkRateLimit, clientKey } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, reserveAI } from "@/lib/ratelimit";
 
 /**
  * Portfolio audit.
@@ -27,28 +28,10 @@ const HORIZON_LABEL: Record<string, string> = {
 type Body = {
   shares?: { symbol?: unknown; buy_price?: unknown; quantity?: unknown }[];
   horizon?: unknown;
+  commentary?: boolean;
 };
 
-type ModelAction = { symbol?: string; action?: string; reason?: string };
-type ModelResponse = {
-  verdict?: string;
-  risk_summary?: string;
-  actions?: ModelAction[];
-  next_steps?: string[];
-  shariah_note?: string;
-};
-
-const VALID_ACTIONS = new Set(["BUY MORE", "HOLD", "TRIM", "EXIT"]);
-
-/** A transparent fallback so the tool still works when the AI quota is spent. */
-function ruleAction(plPct: number | null, rsi: number | null, trend: string): string {
-  if (plPct !== null && plPct <= -15) return "TRIM";
-  if (rsi !== null && rsi >= 70) return "TRIM";
-  if (rsi !== null && rsi <= 30 && trend.includes("trend")) return "BUY MORE";
-  if (trend.startsWith("Strong down")) return "TRIM";
-  if (trend.startsWith("Strong up") || trend === "Uptrend") return "HOLD";
-  return "HOLD";
-}
+type ModelResponse = { verdict?: string; risk_summary?: string; next_steps?: string[] };
 
 export async function POST(request: Request) {
   const limit = checkRateLimit(clientKey(request.headers));
@@ -73,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const raw = Array.isArray(body.shares) ? body.shares : [];
+  const raw = Array.isArray(body?.shares) ? body.shares : [];
   if (!raw.length) {
     return NextResponse.json({ error: "Add at least one holding." }, { status: 400 });
   }
@@ -86,34 +69,35 @@ export async function POST(request: Request) {
 
   const shares: { symbol: string; buyPrice: number; quantity: number }[] = [];
   for (const item of raw) {
-    const symbol = String(item.symbol ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const buyPrice = Number(item.buy_price);
-    const quantity = Number(item.quantity);
-    if (!symbol || !Number.isFinite(buyPrice) || buyPrice <= 0) {
-      return NextResponse.json({ error: `Enter a valid buy price for ${symbol || "each holding"}.` }, { status: 400 });
+    const symbol = typeof item?.symbol === "string" ? item.symbol.trim().toUpperCase() : "";
+    const buyPrice = item?.buy_price;
+    const quantity = item?.quantity;
+    if (!/^[A-Z0-9]{1,20}$/.test(symbol) || typeof buyPrice !== "number" ||
+        !Number.isFinite(buyPrice) || buyPrice <= 0 || buyPrice > 100_000_000) {
+      return NextResponse.json({ error: `Check the symbol and PKR buy price in row ${shares.length + 1}.` }, { status: 400 });
     }
-    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100_000_000) {
-      return NextResponse.json({ error: `Enter a valid quantity for ${symbol}.` }, { status: 400 });
+    if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity <= 0 || quantity > 100_000_000) {
+      return NextResponse.json({ error: `Enter a whole quantity for ${symbol}.` }, { status: 400 });
     }
     shares.push({ symbol, buyPrice, quantity });
   }
 
-  const quotes = await getQuotesFor(shares.map((share) => share.symbol));
+  const quotes = await getQuotesFor(shares.map((share) => share.symbol)).catch(() => null);
+  if (!quotes) return NextResponse.json({ error: "Prices are temporarily unavailable. Please retry." }, { status: 503 });
   const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
 
-  const missing = shares.filter((share) => !bySymbol.has(share.symbol)).map((share) => share.symbol);
-  if (missing.length === shares.length) {
+  const missing = shares.filter((share) => !((bySymbol.get(share.symbol)?.current_price ?? 0) > 0)).map((share) => share.symbol);
+  if (missing.length) {
     return NextResponse.json(
-      { error: `Not listed on the PSX, or not covered yet: ${missing.join(", ")}.` },
+      { error: `No audit calculated. Check these unpriced symbols: ${missing.join(", ")}.` },
       { status: 400 },
     );
   }
 
-  const horizon = String(body.horizon ?? "medium");
+  const horizon = typeof body.horizon === "string" && Object.hasOwn(HORIZON_LABEL, body.horizon) ? body.horizon : "medium";
   const horizonLabel = HORIZON_LABEL[horizon] ?? HORIZON_LABEL.medium;
 
   const priced = shares
-    .filter((share) => bySymbol.has(share.symbol))
     .map((share) => {
       const quote = bySymbol.get(share.symbol)!;
       const invested = share.buyPrice * share.quantity;
@@ -142,31 +126,31 @@ export async function POST(request: Request) {
   }
   const topSector = [...sectorTotals.entries()].sort((a, b) => b[1] - a[1])[0] ?? ["—", 0];
 
-  const events = await getEventsFor(priced.map((row) => row.share.symbol));
-  const news = await getNews(undefined, 8);
+  // Fetch timestamps describe our snapshot, not the exchange trade time.
+  const fresh = priced.every(({ quote }) => recent(quote.quote_at, 24));
+  const oldest = priced.map(({ quote }) => Date.parse(quote.quote_at ?? ""));
+  const snapshot = oldest.every(Number.isFinite)
+    ? new Date(Math.min(...oldest)).toLocaleString("en-GB", { timeZone: "Asia/Karachi" }) + " PKT"
+    : "unknown";
+  const useAI = body.commentary === true && fresh && isAiConfigured() && reserveAI();
+  const [events, news] = await Promise.all([
+    getEventsFor(priced.map((row) => row.share.symbol)),
+    useAI ? getNews(undefined, 8) : [],
+  ]);
 
   const holdingsBlock = priced
     .map((row) => {
       const q = row.quote;
       return [
         `- ${q.symbol} (${q.name || q.symbol}, ${q.sector_name || "Unclassified"})`,
-        `holding ${row.share.quantity} at cost ${row.share.buyPrice.toFixed(2)}`,
-        `live ${q.current_price.toFixed(2)}`,
-        `P/L ${row.pl >= 0 ? "+" : ""}${row.pl.toFixed(0)} PKR (${row.plPct?.toFixed(1) ?? "n/a"}%)`,
+        `P/L ${row.plPct?.toFixed(0) ?? "n/a"}%`,
         `weight ${totalValue > 0 ? ((row.marketValue / totalValue) * 100).toFixed(1) : "0"}%`,
-        `RSI ${q.rsi_14 ?? "n/a"}`,
-        `trend ${q.trend || "n/a"}`,
-        `rule signal ${q.signal || "n/a"}`,
-        `shariah ${q.is_kmi ? "compliant" : "NOT compliant"}`,
+        `KMI membership ${q.is_kmi ? "flagged" : "unconfirmed"}`,
       ].join(", ");
     })
     .join("\n");
 
   const totalsBlock = [
-    `Invested: ${totalInvested.toFixed(0)} PKR`,
-    `Market value: ${totalValue.toFixed(0)} PKR`,
-    `Unrealised P/L: ${(totalValue - totalInvested).toFixed(0)} PKR`,
-    `Shariah compliant share of value: ${totalValue > 0 ? ((halalValue / totalValue) * 100).toFixed(0) : 0}%`,
     `Holdings: ${priced.length}`,
   ].join("\n");
 
@@ -191,7 +175,7 @@ export async function POST(request: Request) {
   let model: ModelResponse = {};
   let aiAvailable = false;
 
-  if (isAiConfigured()) {
+  if (useAI) {
     try {
       model = await completeJson<ModelResponse>(
         PORTFOLIO_SYSTEM,
@@ -212,7 +196,8 @@ export async function POST(request: Request) {
         }),
         2000,
       );
-      aiAvailable = true;
+      aiAvailable = validNarrative(model, ["verdict", "risk_summary"], ["next_steps"]);
+      if (!aiAvailable) model = {};
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) {
         console.error("[analyze-portfolio] unexpected AI failure:", error);
@@ -220,19 +205,11 @@ export async function POST(request: Request) {
     }
   }
 
-  const actionBySymbol = new Map<string, ModelAction>();
-  for (const action of model.actions ?? []) {
-    const symbol = String(action.symbol ?? "").toUpperCase();
-    if (symbol) actionBySymbol.set(symbol, action);
-  }
-
   const holdings = priced.map((row) => {
     const q = row.quote;
-    const fromModel = actionBySymbol.get(q.symbol);
-    const modelAction = String(fromModel?.action ?? "").toUpperCase();
-    const action = VALID_ACTIONS.has(modelAction)
-      ? modelAction
-      : ruleAction(row.plPct, q.rsi_14, q.trend);
+    const ready = recent(q.quote_at, 24) && recent(q.tech_at, 96) && q.trend !== "Insufficient data";
+    const loss = row.plPct !== null && row.plPct <= -15;
+    const action = !ready ? "WATCH" : loss ? "TRIM" : marketCall(q.rsi_14, q.trend);
 
     return {
       symbol: q.symbol,
@@ -252,11 +229,9 @@ export async function POST(request: Request) {
       resistance: q.resistance,
       trend: q.trend,
       action,
-      reason:
-        fromModel?.reason?.trim() ||
-        `Rules-based call from trend (${q.trend || "unknown"}), RSI ${q.rsi_14 ?? "n/a"} and your ${
-          row.plPct === null ? "position" : `${row.plPct.toFixed(1)}% position`
-        }.`,
+      reason: !ready ? "Quote or technical history needs refreshing."
+        : loss ? "Position loss reached the 15% review threshold."
+        : `Trend: ${q.trend || "unknown"}. RSI: ${q.rsi_14 ?? "unavailable"}.`,
       events: events[q.symbol] ?? [],
     };
   });
@@ -264,6 +239,8 @@ export async function POST(request: Request) {
   const halalPct = totalValue > 0 ? Math.round((halalValue / totalValue) * 100) : 0;
 
   return NextResponse.json({
+    coverage: `${priced.length}/${shares.length} holdings priced. Oldest quote fetch: ${snapshot}. ${fresh ? "" : "Quote age exceeds 24 hours or is unknown. "}Price P/L excludes dividends, fees and taxes.`,
+    ai_requested: body.commentary === true,
     report_date: new Date().toLocaleDateString("en-PK", {
       weekday: "long",
       day: "numeric",
@@ -282,8 +259,7 @@ export async function POST(request: Request) {
         totalValue > 0 ? Math.round((topSector[1] / totalValue) * 100) : 0
       }% of value. Concentration above 40% in one sector raises single-sector risk.`,
     shariah_note:
-      model.shariah_note?.trim() ||
-      `${halalPct}% of this portfolio's value sits in KMI All Shares Islamic Index constituents.`,
+      `${halalPct}% of value was flagged as KMI All Shares in the stored snapshot. Other holdings are unverified.`,
     next_steps: (model.next_steps ?? []).filter(Boolean).slice(0, 4),
     holdings,
     totals: {

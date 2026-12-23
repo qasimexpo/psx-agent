@@ -1,8 +1,9 @@
+import { marketCall, recent, validNarrative } from "@/lib/research";
 import { NextResponse } from "next/server";
 import { getEventsFor, getNews, getStock, isDatabaseConfigured } from "@/lib/db";
 import { AiUnavailableError, completeJson, isAiConfigured } from "@/lib/ai";
 import { STOCK_SYSTEM, stockUser } from "@/lib/prompts";
-import { checkRateLimit, clientKey } from "@/lib/ratelimit";
+import { checkRateLimit, clientKey, reserveAI } from "@/lib/ratelimit";
 
 /**
  * Single stock deep dive. Levels are derived from the stored technicals, never
@@ -12,24 +13,12 @@ import { checkRateLimit, clientKey } from "@/lib/ratelimit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const VALID_VERDICTS = new Set(["BUY MORE", "HOLD", "TRIM", "EXIT", "WATCH"]);
-
 type ModelResponse = {
-  verdict?: string;
   headline?: string;
   outlook?: string;
   positives?: string[];
   risks?: string[];
-  shariah_note?: string;
 };
-
-function ruleVerdict(rsi: number | null, trend: string): string {
-  if (rsi !== null && rsi <= 30) return "WATCH";
-  if (rsi !== null && rsi >= 70) return "TRIM";
-  if (trend.startsWith("Strong up")) return "HOLD";
-  if (trend.startsWith("Strong down")) return "WATCH";
-  return "HOLD";
-}
 
 export async function POST(request: Request) {
   const limit = checkRateLimit(clientKey(request.headers));
@@ -50,16 +39,17 @@ export async function POST(request: Request) {
   let symbol = "";
   try {
     const body = (await request.json()) as { symbol?: unknown };
-    symbol = String(body.symbol ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    symbol = typeof body?.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  if (!symbol || symbol.length > 12) {
+  if (!/^[A-Z0-9]{1,12}$/.test(symbol)) {
     return NextResponse.json({ error: "Enter a valid PSX symbol." }, { status: 400 });
   }
 
-  const stock = await getStock(symbol);
+  const stock = await getStock(symbol).catch(() => undefined);
+  if (stock === undefined) return NextResponse.json({ error: "Prices unavailable. Please retry." }, { status: 503 });
   if (!stock) {
     return NextResponse.json(
       { error: `${symbol} is not a PSX symbol we cover. Try searching for it above.` },
@@ -92,7 +82,8 @@ export async function POST(request: Request) {
   let model: ModelResponse = {};
   let aiAvailable = false;
 
-  if (isAiConfigured()) {
+  const ready = recent(stock.quote_at, 24) && recent(stock.tech_at, 96) && stock.trend !== "Insufficient data";
+  if (ready && isAiConfigured() && reserveAI()) {
     try {
       model = await completeJson<ModelResponse>(
         STOCK_SYSTEM,
@@ -111,7 +102,8 @@ export async function POST(request: Request) {
         }),
         1400,
       );
-      aiAvailable = true;
+      aiAvailable = validNarrative(model, ["headline", "outlook"], ["positives", "risks"]);
+      if (!aiAvailable) model = {};
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) {
         console.error("[analyze-stock] unexpected AI failure:", error);
@@ -122,10 +114,7 @@ export async function POST(request: Request) {
   // Levels come from stored technicals so the numbers are always defensible.
   const buyLow = stock.support ?? stock.current_price * 0.97;
   const target = stock.resistance ?? stock.current_price * 1.08;
-  const verdictRaw = String(model.verdict ?? "").toUpperCase();
-  const verdict = VALID_VERDICTS.has(verdictRaw)
-    ? verdictRaw
-    : ruleVerdict(stock.rsi_14, stock.trend);
+  const verdict = ready ? marketCall(stock.rsi_14, stock.trend) : "WATCH";
 
   return NextResponse.json({
     symbol,
@@ -135,7 +124,7 @@ export async function POST(request: Request) {
     current_price: stock.current_price,
     change_pct: stock.change_pct,
     verdict,
-    headline: model.headline?.trim() || `${symbol} is in a ${(stock.trend || "neutral").toLowerCase()}.`,
+    headline: !ready ? "Quote or technical history needs refreshing." : model.headline?.trim() || `${symbol} is in a ${(stock.trend || "neutral").toLowerCase()}.`,
     outlook:
       model.outlook?.trim() ||
       `${symbol} last traded at ${stock.current_price.toFixed(2)} with RSI ${
@@ -144,16 +133,15 @@ export async function POST(request: Request) {
     positives: (model.positives ?? []).filter(Boolean).slice(0, 3),
     risks: (model.risks ?? []).filter(Boolean).slice(0, 3),
     shariah_note:
-      model.shariah_note?.trim() ||
       (stock.is_kmi
         ? "Listed in the KMI All Shares Islamic Index, so the exchange treats it as Shariah compliant."
-        : "Not in the KMI All Shares Islamic Index, so it does not pass the exchange's Shariah screen."),
-    buy_zone: `${Math.min(buyLow, stock.current_price).toFixed(2)} - ${stock.current_price.toFixed(2)}`,
-    exit_target: target.toFixed(2),
-    support: stock.support,
-    resistance: stock.resistance,
-    rsi: stock.rsi_14,
-    trend: stock.trend,
+        : "KMI membership is unconfirmed in this snapshot."),
+    buy_zone: !ready ? "Unavailable" : `${Math.min(buyLow, stock.current_price).toFixed(2)} - ${stock.current_price.toFixed(2)}`,
+    exit_target: ready && target > stock.current_price ? target.toFixed(2) : "Unavailable",
+    support: ready ? stock.support : null,
+    resistance: ready ? stock.resistance : null,
+    rsi: ready ? stock.rsi_14 : null,
+    trend: ready ? stock.trend : "Unavailable",
     ai_available: aiAvailable,
   });
 }

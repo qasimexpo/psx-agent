@@ -35,29 +35,26 @@ export type RateLimitResult = {
   reason?: string;
 };
 
-export function checkRateLimit(identifier: string): RateLimitResult {
-  const now = Date.now();
-
+export function reserveAI(): boolean {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== dayStamp) {
     dayStamp = today;
     dailyCount = 0;
   }
 
-  if (dailyCount >= DAILY_CAP) {
-    return {
-      ok: false,
-      retryAfterSeconds: 3600,
-      reason: "The free daily analysis limit has been reached. Please try again tomorrow.",
-    };
-  }
+  if (dailyCount >= DAILY_CAP) return false;
+  dailyCount += 1;
+  return true;
+}
+
+export function checkRateLimit(identifier: string): RateLimitResult {
+  const now = Date.now();
 
   sweep(now);
   const bucket = buckets.get(identifier);
 
   if (!bucket || bucket.resetAt <= now) {
     buckets.set(identifier, { count: 1, resetAt: now + WINDOW_MS });
-    dailyCount += 1;
     return { ok: true, retryAfterSeconds: 0 };
   }
 
@@ -70,7 +67,6 @@ export function checkRateLimit(identifier: string): RateLimitResult {
   }
 
   bucket.count += 1;
-  dailyCount += 1;
   return { ok: true, retryAfterSeconds: 0 };
 }
 

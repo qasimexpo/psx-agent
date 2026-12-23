@@ -81,7 +81,7 @@ export async function exportAuditToPdf(
   const tiles: [string, string][] = [
     ["Market value", `Rs ${money(data.totals.market_value)}`],
     ["Unrealised P/L", signed(data.totals.pl_pkr)],
-    ["Shariah compliant", `${data.totals.halal_pct}%`],
+    ["KMI flagged", `${data.totals.halal_pct}%`],
     ["Largest sector", `${data.totals.top_sector_pct}%`],
   ];
   const tileWidth = contentWidth / 4;
@@ -103,7 +103,7 @@ export async function exportAuditToPdf(
   // Narrative
   pdf.setFontSize(10);
   pdf.setTextColor(30, 41, 59);
-  for (const paragraph of [data.verdict, data.risk_summary, data.shariah_note]) {
+  for (const paragraph of [data.coverage, data.verdict, data.risk_summary, data.shariah_note]) {
     if (!paragraph) continue;
     const lines = wrap(pdf, paragraph, contentWidth);
     pdf.text(lines, margin, y);
@@ -126,7 +126,7 @@ export async function exportAuditToPdf(
 
   autoTable(pdf, {
     startY: y,
-    head: [["Symbol", "Qty", "Cost", "Live", "P/L", "Weight", "Shariah", "Call"]],
+    head: [["Symbol", "Qty", "Cost", "Quote", "P/L", "Weight", "KMI", "Call"]],
     body: data.holdings.map((holding) => [
       holding.symbol,
       String(holding.quantity),
@@ -134,7 +134,7 @@ export async function exportAuditToPdf(
       money(holding.live_price),
       signed(holding.pl_pkr),
       `${holding.weight_pct}%`,
-      holding.is_kmi ? "Yes" : "No",
+      holding.is_kmi ? "Yes" : "Unknown",
       holding.action,
     ]),
     styles: { fontSize: 8, cellPadding: 2 },

@@ -48,6 +48,12 @@ def _round(value: float | None, digits: int = 2) -> float | None:
     return round(value, digits) if value is not None else None
 
 
+def versus_average(price: float, average: float | None) -> str:
+    if not average:
+        return "n/a"
+    return "above" if price > average else "below" if price < average else "at"
+
+
 def sma(closes: Sequence[float], period: int) -> float | None:
     if len(closes) < period:
         return None

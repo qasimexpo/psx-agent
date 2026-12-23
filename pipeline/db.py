@@ -996,7 +996,11 @@ def replace_payouts(rows: list[dict[str, Any]]) -> int:
 
 def replace_news(rows: list[dict[str, Any]]) -> int:
     with session_scope() as session:
-        session.execute(delete(NewsItem))
+        # A failed regional feed returns no rows. Keep that region's last snapshot.
+        regions = {row["region"] for row in rows}
+        if not regions:
+            return 0
+        session.execute(delete(NewsItem).where(NewsItem.region.in_(regions)))
         _insert_many(session, NewsItem, rows)
     return len(rows)
 
